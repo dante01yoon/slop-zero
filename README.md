@@ -16,6 +16,18 @@
 
 ---
 
+## Visual Preview
+
+| Real AI Detector Catch (`99.8% AI`) | As-Is Red Slop &amp; To-Be Green Diff |
+| :---: | :---: |
+| ![Hook](assets/preview-1-hook.jpg) | ![Highlights](assets/preview-2-highlights.jpg) |
+| **4-Detector Benchmark &amp; ~$0.01/run** | **One-Command Skill &amp; Open-Source CLI** |
+| ![Benchmark](assets/preview-3-benchmark.jpg) | ![CTA](assets/preview-4-cta.jpg) |
+
+> Open [`web/index.html`](web/index.html) locally in any browser to try the interactive 21st.dev-style As-Is / To-Be highlight viewer, or watch the promo clip at [`assets/slop-zero-promo.mp4`](assets/slop-zero-promo.mp4).
+
+---
+
 ## Why `slop-zero`?
 
 Most rewriting tools either burn your laptop's RAM/battery, charge per-word SaaS markups, or overfit to a single prompt/detector until the prose falls apart.
@@ -48,17 +60,29 @@ Every rewrite pass is also checked by a **Similarity & Divergence Guard** (`sent
 
 ---
 
-## Cloud-Agnostic Provider Architecture
+## Provider-Agnostic Shared Interface (Any Cloud, One Contract)
 
-`slop-zero` ships a pluggable [`ComputeProvider`](proxy/providers/base.py) interface so you can host the worker wherever you prefer:
+Regardless of where you host the GPU/CPU worker — **GCP Spot VM, AWS EC2, Railway, Render, Fly.io, RunPod, Azure, or local Docker** — every provider plugs into the **exact same common interface** and exposes the **exact same MCP tools, HTTP API endpoints, and UI Highlight JSON schema** with zero code changes in your agent or frontend:
+
+- **Common Provider Contract**: [`proxy/providers/base.py`](proxy/providers/base.py) (`ComputeProvider`: `describe()`, `start()`, `stop()`) and [`rust/src/cloud.rs`](rust/src/cloud.rs) (`CloudConfig`).
+- **Switch providers with one env var (`COMPUTE_PROVIDER`)**:
 
 | Provider | `COMPUTE_PROVIDER` | Deploy Template | Auto-Wake / Stop |
 | :--- | :---: | :--- | :--- |
-| **GCP Spot GPU (NVIDIA L4)** | `gcp` | `infra/terraform/` | Automatic via `gcloud` + systemd idle shutdown |
-| **AWS EC2 Spot GPU (L4 / A10G)** | `aws` | `infra/aws-terraform/` | Automatic via `aws ec2` + systemd idle shutdown |
-| **Railway / Render / Fly.io / RunPod / Self-Hosted** | `http` | `railway.toml` or `docker/docker-compose.yml` | Direct `WORKER_BASE_URL` (+ optional start/stop webhooks) |
+| **GCP Spot GPU (NVIDIA L4)** | `gcp` | [`infra/terraform/`](infra/terraform/) | Automatic via `gcloud` + systemd idle shutdown |
+| **AWS EC2 Spot GPU (L4 / A10G)** | `aws` | [`infra/aws-terraform/`](infra/aws-terraform/) | Automatic via `aws ec2` + systemd idle shutdown |
+| **Railway / Render / Fly.io / RunPod / Self-Hosted** | `http` | [`railway.toml`](railway.toml) or [`docker/docker-compose.yml`](docker/docker-compose.yml) | Direct `WORKER_BASE_URL` (+ optional start/stop webhooks) |
+| **Zero-Cloud Local Rust Engine** | `local` | [`rust/`](rust/) (`cargo build --release`) | Instant `<1ms` local slop analysis &amp; As-Is/To-Be highlights |
 
-Want to add Modal, Azure, or Lambda Labs? Subclass `ComputeProvider` (`describe`, `start`, `stop`) in `proxy/providers/` (~40 lines) and register it in `proxy/client.py`.
+Want to plug in Modal, Azure, or Lambda Labs? Subclass `ComputeProvider` (~40 lines) in `proxy/providers/` and register it in `proxy/client.py` — every MCP client, HTTP caller, and UI immediately works unchanged.
+
+### Native Rust Binary (Zero Local Python)
+
+```bash
+cargo build --release --manifest-path rust/Cargo.toml
+./rust/target/release/slop-zero analyze "In today's fast-paced world, teams delve into caching."
+./rust/target/release/slop-zero mcp   # Native JSON-RPC 2.0 MCP server over stdio
+```
 
 ---
 
