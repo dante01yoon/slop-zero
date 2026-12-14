@@ -41,11 +41,13 @@ class DesklibDebertaDetector(BaseDetector):
 
         class DesklibAIDetectionModel(PreTrainedModel):
             config_class = AutoConfig
+            _tied_weights_keys: list[str] = []
 
             def __init__(self, config: Any) -> None:
                 super().__init__(config)
                 self.model = AutoModel.from_config(config)
                 self.classifier = nn.Linear(config.hidden_size, 1)
+                self.post_init()
 
             def forward(self, input_ids: Any, attention_mask: Any = None) -> dict[str, Any]:
                 outputs = self.model(input_ids=input_ids, attention_mask=attention_mask)
