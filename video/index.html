@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+    <style>
+      :root {
+        --ground: #090c10;
+        --ink: #f0f6fc;
+        --muted: #8b949e;
+        --accent-cyan: #38bdf8;
+        --accent-green: #10b981;
+        --accent-red: #f43f5e;
+        --accent-amber: #f59e0b;
+        --font-display: Inter, system-ui, -apple-system, sans-serif;
+        --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+      }
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        width: 1920px;
+        height: 1080px;
+        overflow: hidden;
+        background: var(--ground);
+        color: var(--ink);
+        font-family: var(--font-display);
+      }
+      #root {
+        position: relative;
+        width: 1920px;
+        height: 1080px;
+        overflow: hidden;
+        background: var(--ground);
+      }
+      .scene-host {
+        position: absolute;
+        inset: 0;
+        width: 1920px;
+        height: 1080px;
+      }
+    </style>
+  </head>
+  <body>
+    <div
+      id="root"
+      data-composition-id="main"
+      data-start="0"
+      data-duration="20"
+      data-width="1920"
+      data-height="1080"
+    >
+      <div
+        id="scene-hook"
+        class="clip scene-host"
+        data-composition-id="scene-1-hook"
+        data-composition-src="compositions/scene-1-hook.html"
+        data-start="0"
+        data-duration="4"
+        data-track-index="0"
+        data-track-kind="graphics"
+      ></div>
+      <div
+        id="scene-reveal"
+        class="clip scene-host"
+        data-composition-id="scene-2-reveal"
+        data-composition-src="compositions/scene-2-reveal.html"
+        data-start="4"
+        data-duration="4"
+        data-track-index="0"
+        data-track-kind="graphics"
+      ></div>
+      <div
+        id="scene-highlights"
+        class="clip scene-host"
+        data-composition-id="scene-3-highlights"
+        data-composition-src="compositions/scene-3-highlights.html"
+        data-start="8"
+        data-duration="5"
+        data-track-index="0"
+        data-track-kind="graphics"
+      ></div>
+      <div
+        id="scene-benchmark"
+        class="clip scene-host"
+        data-composition-id="scene-4-benchmark"
+        data-composition-src="compositions/scene-4-benchmark.html"
+        data-start="13"
+        data-duration="4"
+        data-track-index="0"
+        data-track-kind="graphics"
+      ></div>
+      <div
+        id="scene-cta"
+        class="clip scene-host"
+        data-composition-id="scene-5-cta"
+        data-composition-src="compositions/scene-5-cta.html"
+        data-start="17"
+        data-duration="3"
+        data-track-index="0"
+        data-track-kind="graphics"
+      ></div>
+    </div>
+    <script>
+      const tl = gsap.timeline({ paused: true });
+      tl.set("#root", { opacity: 1 }, 0);
+      window.__timelines["main"] = tl;
+      tl.seek(0);
+    </script>
+  </body>
+</html>

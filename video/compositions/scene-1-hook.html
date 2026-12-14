@@ -1,0 +1,82 @@
+<template>
+  <style>
+    #root {
+      position: relative;
+      width: 1920px;
+      height: 1080px;
+      background: radial-gradient(ellipse 75% 60% at 50% 10%, rgba(244, 63, 94, 0.16), #090c10 70%);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 120px 160px;
+      gap: 72px;
+      font-family: Inter, system-ui, sans-serif;
+    }
+    .left {
+      width: 680px;
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      width: fit-content;
+      padding: 10px 22px;
+      border-radius: 999px;
+      background: rgba(244, 63, 94, 0.16);
+      border: 1px solid rgba(244, 63, 94, 0.4);
+      color: #fda4af;
+      font-size: 28px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+    }
+    .headline {
+      font-size: 84px;
+      line-height: 1.05;
+      font-weight: 800;
+      letter-spacing: -0.04em;
+      color: #f8fafc;
+    }
+    .accent {
+      color: #f43f5e;
+    }
+    .sub {
+      font-size: 32px;
+      line-height: 1.45;
+      color: #94a3b8;
+    }
+    .shot-wrap {
+      width: 840px;
+      border-radius: 24px;
+      overflow: hidden;
+      border: 1px solid rgba(244, 63, 94, 0.35);
+      box-shadow: 0 32px 80px rgba(0, 0, 0, 0.7);
+      background: #11161d;
+    }
+    .shot-wrap img {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+  </style>
+  <div id="root" data-composition-id="scene-1-hook" data-start="0" data-duration="4" data-width="1920" data-height="1080">
+    <div id="hook-left" class="left">
+      <div class="pill">REAL AI DETECTOR CHECK</div>
+      <h1 class="headline"><span class="accent">99.8% AI.</span><br />Caught cold.</h1>
+      <p class="sub">Paid humanizers charge $15 to $30 a month and still cap your word count.</p>
+    </div>
+    <div id="hook-shot" class="shot-wrap">
+      <img src="assets/solvely-before.png" alt="Solvely 99.8% AI detection screenshot" />
+    </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo("#hook-left", { opacity: 1, y: 0 }, { opacity: 1, y: 0, duration: 0.4, ease: "power3.out" }, 0);
+    tl.fromTo("#hook-shot", { opacity: 0.9, x: 32, scale: 0.98 }, { opacity: 1, x: 0, scale: 1, duration: 0.55, ease: "power3.out" }, 0);
+    tl.to(["#hook-left", "#hook-shot"], { opacity: 0, y: -16, duration: 0.3, ease: "power2.in" }, 3.6);
+    window.__timelines["scene-1-hook"] = tl;
+    tl.seek(0);
+  </script>
+</template>

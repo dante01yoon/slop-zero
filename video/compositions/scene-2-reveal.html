@@ -1,0 +1,64 @@
+<template>
+  <style>
+    #root {
+      position: relative;
+      width: 1920px;
+      height: 1080px;
+      background: #090c10;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 96px 160px;
+      gap: 44px;
+      font-family: Inter, system-ui, sans-serif;
+    }
+    .banner-card {
+      width: 1380px;
+      border-radius: 28px;
+      overflow: hidden;
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      box-shadow: 0 36px 96px rgba(16, 185, 129, 0.14);
+    }
+    .banner-card img {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+    .badges {
+      display: flex;
+      gap: 24px;
+      justify-content: center;
+    }
+    .badge {
+      padding: 14px 28px;
+      border-radius: 14px;
+      background: rgba(17, 22, 29, 0.92);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      font-size: 28px;
+      font-weight: 600;
+      color: #e2e8f0;
+    }
+    .badge strong {
+      color: #34d399;
+    }
+  </style>
+  <div id="root" data-composition-id="scene-2-reveal" data-start="0" data-duration="4" data-width="1920" data-height="1080">
+    <div id="reveal-banner" class="banner-card">
+      <img src="assets/hero-banner.jpg" alt="slop-zero Hero Banner" />
+    </div>
+    <div id="reveal-badges" class="badges">
+      <div class="badge"><strong>MIT</strong> Open Source</div>
+      <div class="badge"><strong>Rust</strong> CLI &amp; MCP Binary</div>
+      <div class="badge"><strong>Zero</strong> Local GPU Needed</div>
+    </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo("#reveal-banner", { opacity: 0, scale: 0.93 }, { opacity: 1, scale: 1, duration: 0.6, ease: "power3.out" }, 0.08);
+    tl.fromTo("#reveal-badges", { opacity: 0, y: 28 }, { opacity: 1, y: 0, duration: 0.5, ease: "power3.out" }, 0.45);
+    tl.to(["#reveal-banner", "#reveal-badges"], { opacity: 0, scale: 0.98, duration: 0.3, ease: "power2.in" }, 3.6);
+    window.__timelines["scene-2-reveal"] = tl;
+    tl.seek(0);
+  </script>
+</template>

@@ -1,0 +1,64 @@
+<template>
+  <style>
+    #root {
+      position: relative;
+      width: 1920px;
+      height: 1080px;
+      background: radial-gradient(ellipse 75% 60% at 50% 50%, rgba(16, 185, 129, 0.16), #090c10 72%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 36px;
+      font-family: Inter, system-ui, sans-serif;
+      text-align: center;
+    }
+    .logo {
+      font-size: 120px;
+      font-weight: 800;
+      letter-spacing: -0.045em;
+      color: #f8fafc;
+    }
+    .grad {
+      background: linear-gradient(90deg, #38bdf8, #10b981);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .tagline {
+      font-size: 38px;
+      color: #94a3b8;
+      font-weight: 500;
+    }
+    .cmd {
+      padding: 20px 44px;
+      border-radius: 16px;
+      background: rgba(17, 22, 29, 0.95);
+      border: 1px solid rgba(56, 189, 248, 0.4);
+      font-family: "JetBrains Mono", monospace;
+      font-size: 32px;
+      color: #7dd3fc;
+      box-shadow: 0 20px 60px rgba(16, 185, 129, 0.18);
+    }
+    .repo {
+      font-size: 28px;
+      color: #6ee7b7;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+    }
+  </style>
+  <div id="root" data-composition-id="scene-5-cta" data-start="0" data-duration="3" data-width="1920" data-height="1080">
+    <div id="cta-logo" class="logo">slop-<span class="grad">zero</span></div>
+    <div id="cta-tag" class="tagline">Skip the subscription. Own the pipeline.</div>
+    <div id="cta-cmd" class="cmd">npx skills add dante01yoon/slop-zero</div>
+    <div id="cta-repo" class="repo">github.com/dante01yoon/slop-zero</div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo("#cta-logo", { opacity: 0, scale: 0.9 }, { opacity: 1, scale: 1, duration: 0.5, ease: "power3.out" }, 0.05);
+    tl.fromTo("#cta-tag", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.45, ease: "power3.out" }, 0.3);
+    tl.fromTo("#cta-cmd", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.45, ease: "power3.out" }, 0.55);
+    tl.fromTo("#cta-repo", { opacity: 0 }, { opacity: 1, duration: 0.4, ease: "power2.out" }, 0.8);
+    window.__timelines["scene-5-cta"] = tl;
+    tl.seek(0);
+  </script>
+</template>

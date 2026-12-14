@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>slop-zero — Open-Source AI-Slop Evaluator &amp; Humanizer</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      --bg: #090c10;
+      --card: rgba(17, 22, 29, 0.78);
+      --border: rgba(255, 255, 255, 0.08);
+    }
+    body {
+      background-color: var(--bg);
+      color: #e6edf3;
+      font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Inter", sans-serif;
+      background-image:
+        radial-gradient(ellipse 80% 50% at 50% -10%, rgba(16, 185, 129, 0.14), transparent 60%),
+        radial-gradient(circle at 85% 25%, rgba(56, 189, 248, 0.08), transparent 45%),
+        radial-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 24px 24px;
+    }
+    .bento-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(14px);
+      position: relative;
+      overflow: hidden;
+    }
+    .bento-card::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      padding: 1px;
+      background: linear-gradient(135deg, rgba(56,189,248,0.28), rgba(16,185,129,0.08) 45%, rgba(255,255,255,0.04));
+      -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+      -webkit-mask-composite: xor;
+      mask-composite: exclude;
+      pointer-events: none;
+    }
+    .slop-mark {
+      background: rgba(244, 63, 94, 0.22);
+      color: #fda4af;
+      border-bottom: 2px solid #f43f5e;
+      border-radius: 4px;
+      padding: 1px 3px;
+      cursor: help;
+      position: relative;
+      transition: background 150ms ease;
+    }
+    .slop-mark:hover {
+      background: rgba(244, 63, 94, 0.38);
+    }
+    .slop-tooltip {
+      display: none;
+      position: absolute;
+      bottom: calc(100% + 8px);
+      left: 0;
+      z-index: 50;
+      width: 270px;
+      background: #111827;
+      border: 1px solid rgba(244, 63, 94, 0.45);
+      border-radius: 10px;
+      padding: 10px 12px;
+      box-shadow: 0 14px 36px rgba(0,0,0,0.65);
+      font-size: 12px;
+      line-height: 1.45;
+      color: #f3f4f6;
+      pointer-events: none;
+    }
+    .slop-mark:hover .slop-tooltip {
+      display: block;
+    }
+    .diff-insert {
+      background: rgba(16, 185, 129, 0.18);
+      color: #a7f3d0;
+      border-bottom: 1.5px solid rgba(16, 185, 129, 0.65);
+      border-radius: 4px;
+      padding: 1px 3px;
+    }
+    .bar-fill {
+      transition: width 700ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased selection:bg-emerald-500/30">
+  <div class="max-w-7xl mx-auto px-6 py-10 space-y-8">
+    <!-- Top Nav / Hero Header -->
+    <header class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+      <div class="space-y-1.5">
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/25 text-emerald-300 text-xs font-medium tracking-wide">
+          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+          MIT Open Source &bull; Rust CLI/MCP + Pluggable Cloud (GCP / AWS / Railway)
+        </div>
+        <h1 class="text-3xl md:text-4xl font-bold tracking-tight">
+          slop-<span class="bg-gradient-to-r from-sky-400 to-emerald-400 bg-clip-text text-transparent">zero</span>
+          <span class="text-slate-400 font-normal text-xl ml-2">Interactive Highlight &amp; Detector UI</span>
+        </h1>
+        <p class="text-slate-400 text-sm max-w-2xl">
+          Side-by-side <strong class="text-rose-300">As-Is red slop spans</strong> and <strong class="text-emerald-300">To-Be green replacements</strong> rendered directly from the <code class="text-sky-300 bg-slate-800/80 px-1.5 py-0.5 rounded">highlights</code> API payload. Hover any red span for rewrite hints.
+        </p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2.5">
+        <button id="toggleDiffBtn" class="px-3.5 py-2 rounded-xl bg-slate-800/90 hover:bg-slate-700/90 border border-white/10 text-xs font-medium text-slate-200 transition">
+          To-Be Green Diff: <span id="diffStateLabel" class="text-emerald-400">ON</span>
+        </button>
+        <a href="https://github.com/dante01yoon/slop-zero" target="_blank" class="px-4 py-2 rounded-xl bg-gradient-to-r from-sky-500 to-emerald-500 hover:opacity-95 text-slate-950 text-xs font-semibold transition shadow-lg shadow-emerald-500/15">
+          View on GitHub &rarr;
+        </a>
+      </div>
+    </header>
+
+    <!-- Top Bento Metrics (Real GCP Spot VM Benchmark) -->
+    <section class="grid grid-cols-2 lg:grid-cols-5 gap-4">
+      <div class="bento-card rounded-2xl p-4">
+        <div class="text-xs text-slate-400">Ensemble Avg AI %</div>
+        <div class="mt-2 flex items-baseline gap-2">
+          <span class="text-sm line-through text-rose-400/80">53.5%</span>
+          <span class="text-2xl font-bold text-emerald-400">2.0%</span>
+        </div>
+        <div class="mt-1 text-[11px] text-slate-500">All 4 detectors PASS</div>
+      </div>
+      <div class="bento-card rounded-2xl p-4">
+        <div class="text-xs text-slate-400">DeBERTa-v3 (Desklib)</div>
+        <div class="mt-2 flex items-baseline gap-2">
+          <span class="text-sm line-through text-rose-400/80">99.6%</span>
+          <span class="text-2xl font-bold text-emerald-400">2.0%</span>
+        </div>
+        <div class="mt-1 text-[11px] text-slate-500">-97.6 pts reduction</div>
+      </div>
+      <div class="bento-card rounded-2xl p-4">
+        <div class="text-xs text-slate-400">RoBERTa Detector</div>
+        <div class="mt-2 flex items-baseline gap-2">
+          <span class="text-sm line-through text-rose-400/80">99.95%</span>
+          <span class="text-2xl font-bold text-emerald-400">1.3%</span>
+        </div>
+        <div class="mt-1 text-[11px] text-slate-500">-98.6 pts reduction</div>
+      </div>
+      <div class="bento-card rounded-2xl p-4">
+        <div class="text-xs text-slate-400">Semantic Similarity</div>
+        <div class="mt-2 flex items-baseline gap-2">
+          <span class="text-2xl font-bold text-sky-400">91.9%</span>
+        </div>
+        <div class="mt-1 text-[11px] text-slate-500">all-MiniLM-L6-v2 guard</div>
+      </div>
+      <div class="bento-card rounded-2xl p-4 col-span-2 lg:col-span-1">
+        <div class="text-xs text-slate-400">Spot GPU Cost / Run</div>
+        <div class="mt-2 flex items-baseline gap-2">
+          <span class="text-2xl font-bold text-amber-300">~$0.01</span>
+        </div>
+        <div class="mt-1 text-[11px] text-slate-500">$0/hr when idle (auto-stop)</div>
+      </div>
+    </section>
+
+    <!-- Main Split As-Is vs To-Be Highlight Viewer -->
+    <section class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <!-- As-Is Panel -->
+      <div class="bento-card rounded-2xl p-6 flex flex-col gap-4">
+        <div class="flex items-center justify-between border-b border-white/10 pb-3">
+          <div class="flex items-center gap-2.5">
+            <span class="px-2.5 py-0.5 rounded-md bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs font-semibold">AS-IS</span>
+            <span class="text-sm font-medium text-slate-200">Raw AI Draft (Neon)</span>
+          </div>
+          <span class="text-xs text-rose-300 font-mono">MAX 99.95% AI &bull; <span id="asIsSpanCount">0</span> slop spans</span>
+        </div>
+        <div id="asIsContainer" class="text-[15px] leading-7 text-slate-300 space-y-4"></div>
+      </div>
+
+      <!-- To-Be Panel -->
+      <div class="bento-card rounded-2xl p-6 flex flex-col gap-4">
+        <div class="flex items-center justify-between border-b border-white/10 pb-3">
+          <div class="flex items-center gap-2.5">
+            <span class="px-2.5 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-semibold">TO-BE</span>
+            <span class="text-sm font-medium text-slate-200">slop-zero Humanized Output</span>
+          </div>
+          <span class="text-xs text-emerald-300 font-mono">MAX 3.33% AI &bull; 0 slop spans</span>
+        </div>
+        <div id="toBeContainer" class="text-[15px] leading-7 text-slate-200 space-y-4"></div>
+      </div>
+    </section>
+
+    <!-- 4-Detector Progress Bars + Paid SaaS Comparison -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <!-- 4-Detector Breakdown -->
+      <div class="bento-card rounded-2xl p-6 lg:col-span-5 space-y-4">
+        <h2 class="text-sm font-semibold tracking-wide uppercase text-slate-300">4-Detector Ensemble Breakdown</h2>
+        <div id="detectorBars" class="space-y-4"></div>
+      </div>
+
+      <!-- Paid SaaS vs Open-Source slop-zero Comparison -->
+      <div class="bento-card rounded-2xl p-6 lg:col-span-7 space-y-4">
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-semibold tracking-wide uppercase text-slate-300">Paid SaaS vs Open-Source slop-zero</h2>
+          <span class="text-xs text-slate-400">Self-hosted on your own VM / Railway / Local</span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs border-collapse">
+            <thead>
+              <tr class="border-b border-white/10 text-slate-400">
+                <th class="py-2.5 pr-4">Feature</th>
+                <th class="py-2.5 px-3">Solvely / Undetectable AI</th>
+                <th class="py-2.5 pl-3 text-emerald-300">slop-zero (MIT)</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-white/5 text-slate-300">
+              <tr>
+                <td class="py-2.5 pr-4 text-slate-400">Pricing</td>
+                <td class="py-2.5 px-3">$15–$30 / month (word caps)</td>
+                <td class="py-2.5 pl-3 text-emerald-300 font-medium">Free OSS (~$0.01/run on Spot GPU, $0 idle)</td>
+              </tr>
+              <tr>
+                <td class="py-2.5 pr-4 text-slate-400">Agent / API Native</td>
+                <td class="py-2.5 px-3">Web UI first (copy-paste)</td>
+                <td class="py-2.5 pl-3 text-emerald-300 font-medium">Rust MCP (`stdio`) + FastAPI HTTP + UI JSON</td>
+              </tr>
+              <tr>
+                <td class="py-2.5 pr-4 text-slate-400">Cloud Portability</td>
+                <td class="py-2.5 px-3">Vendor locked SaaS</td>
+                <td class="py-2.5 pl-3 text-emerald-300 font-medium">GCP Spot / AWS EC2 / Railway / Local Docker</td>
+              </tr>
+              <tr>
+                <td class="py-2.5 pr-4 text-slate-400">Transparency</td>
+                <td class="py-2.5 px-3">Black-box single score</td>
+                <td class="py-2.5 pl-3 text-emerald-300 font-medium">4 open detectors + exact As-Is/To-Be spans + similarity</td>
+              </tr>
+              <tr>
+                <td class="py-2.5 pr-4 text-slate-400">Privacy</td>
+                <td class="py-2.5 px-3">Sent to third-party servers</td>
+                <td class="py-2.5 pl-3 text-emerald-300 font-medium">100% inside your own cloud account / machine</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    // Real Before/After payload matching /v1/humanize response schema
+    const DEMO_DATA = {
+      as_is: `For years, serious AI development felt like a game reserved for tech giants with deep pockets and dedicated infrastructure teams. If a five-person startup wanted to fine-tune a custom model or run heavy batch inference, they faced an ugly choice: spend tens of thousands of dollars on on-premise hardware that would sit idle half the week, or lock themselves into rigid, long-term cloud reservations.\n\nThat calculus is rapidly changing. Today, nimble engineering teams are increasingly bypassing fixed commitments in favor of on-demand cloud GPUs—and the shift is about much more than just saving money.\n\nFirst, there is the sheer speed of experimentation. When compute is available by the minute, teams can spin up a cluster of high-memory GPUs to test a bold training hypothesis on Tuesday morning and tear it down by Tuesday afternoon.\n\nSecond, on-demand access eliminates the hidden tax of hardware maintenance. Small teams win by shipping product, not by debugging CUDA driver conflicts, managing cooling constraints, or nursing aging racks back to health.\n\nFinally, modern workloads are inherently bursty. In a landscape where iteration speed often beats raw headcount, on-demand cloud GPUs have become the great equalizer—giving small teams the firepower to build like giants without carrying their overhead.`,
+      to_be: `Not long ago, doing real AI work mostly belonged to big tech companies with deep budgets and full-time infra staff. A five-person startup trying to fine-tune a model or run heavy batch inference had two bad options: drop tens of thousands of dollars on local boxes that sat idle half the week, or sign a rigid, long-term cloud contract.\n\nMost small teams don't bother with either anymore. Renting GPUs on demand has caught on fast, and cost isn't even the biggest reason.\n\nWhat actually changes day-to-day work is how quickly you can test an idea. If you pay by the minute, you can grab a handful of high-memory GPUs on Tuesday morning, try a risky training run, and shut the whole thing down before dinner.\n\nYou also skip the quiet time sink of keeping machines alive. Nobody at a tiny startup wants to spend Friday afternoon fighting CUDA driver mismatches, worrying about rack cooling, or nursing old servers.\n\nThen there is the shape of real GPU traffic. When shipping faster matters more than having a huge team, renting compute by the minute lets five engineers hit way above their weight without dragging a server room behind them.`,
+      detectors: [
+        { name: "desklib_deberta", before: 99.62, after: 2.00 },
+        { name: "roberta_detector", before: 99.95, after: 1.32 },
+        { name: "fast_detectgpt", before: 10.81, after: 1.34 },
+        { name: "slop_heuristics", before: 3.78, after: 3.33 }
+      ],
+      slopRules: [
+        { re: /First,\s/g, kind: "enum_opener", reason: "Symmetrical list-style paragraph opener", suggestion: "Lead with the concrete claim instead of First/Second/Finally" },
+        { re: /Second,\s/g, kind: "enum_opener", reason: "Symmetrical list-style paragraph opener", suggestion: "Connect naturally without textbook numbering" },
+        { re: /Finally,\s/g, kind: "enum_opener", reason: "Symmetrical list-style paragraph opener", suggestion: "Integrate directly into the argument" },
+        { re: /—/g, kind: "em_dash", reason: "Frequent LLM em-dash punctuation", suggestion: "Break into a short sentence or use commas" },
+        { re: /\blandscape\b/gi, kind: "word", reason: "AI-overused word: 'landscape'", suggestion: "Use 'market', 'space', or 'field'" },
+        { re: /That calculus is rapidly changing\./g, kind: "phrase", reason: "Formulaic AI pivot sentence", suggestion: "State what teams actually do instead" }
+      ]
+    };
+
+    let showDiff = true;
+
+    function escapeHtml(s) {
+      return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+
+    function renderAsIs() {
+      const text = DEMO_DATA.as_is;
+      const spans = [];
+      for (const rule of DEMO_DATA.slopRules) {
+        let m;
+        while ((m = rule.re.exec(text)) !== null) {
+          spans.push({ start: m.index, end: m.index + m[0].length, text: m[0], reason: rule.reason, suggestion: rule.suggestion });
+        }
+      }
+      spans.sort((a, b) => a.start - b.start);
+      document.getElementById("asIsSpanCount").textContent = spans.length;
+
+      let html = "";
+      let cursor = 0;
+      for (const sp of spans) {
+        if (sp.start < cursor) continue;
+        html += escapeHtml(text.slice(cursor, sp.start));
+        html += `<span class="slop-mark">${escapeHtml(sp.text)}<span class="slop-tooltip"><div class="text-rose-400 font-semibold mb-1">Slop Detected</div><div class="text-slate-300 mb-1.5">${escapeHtml(sp.reason)}</div><div class="text-emerald-300"><strong>Fix:</strong> ${escapeHtml(sp.suggestion)}</div></span></span>`;
+        cursor = sp.end;
+      }
+      html += escapeHtml(text.slice(cursor));
+      document.getElementById("asIsContainer").innerHTML = html.split("\n\n").map(p => `<p>${p}</p>`).join("");
+    }
+
+    function renderToBe() {
+      const origWords = new Set((DEMO_DATA.as_is.toLowerCase().match(/[a-z0-9']+/g) || []));
+      const html = DEMO_DATA.to_be.split("\n\n").map(para => {
+        if (!showDiff) return `<p>${escapeHtml(para)}</p>`;
+        const tokens = para.split(/(\s+)/);
+        const rendered = tokens.map(tok => {
+          const norm = tok.replace(/^[^a-zA-Z0-9']+|[^a-zA-Z0-9']+$/g, "").toLowerCase();
+          if (norm && norm.length > 2 && !origWords.has(norm)) {
+            return `<span class="diff-insert">${escapeHtml(tok)}</span>`;
+          }
+          return escapeHtml(tok);
+        }).join("");
+        return `<p>${rendered}</p>`;
+      }).join("");
+      document.getElementById("toBeContainer").innerHTML = html;
+    }
+
+    function renderDetectors() {
+      const container = document.getElementById("detectorBars");
+      container.innerHTML = DEMO_DATA.detectors.map(d => `
+        <div class="space-y-1.5">
+          <div class="flex justify-between text-xs">
+            <span class="font-mono text-slate-300">${d.name}</span>
+            <span><span class="text-rose-400 line-through mr-2">${d.before.toFixed(1)}%</span><span class="text-emerald-400 font-semibold">${d.after.toFixed(2)}%</span></span>
+          </div>
+          <div class="h-2 rounded-full bg-slate-800 overflow-hidden relative">
+            <div class="bar-fill absolute inset-y-0 left-0 bg-rose-500/35 rounded-full" style="width:${d.before}%"></div>
+            <div class="bar-fill absolute inset-y-0 left-0 bg-emerald-400 rounded-full" style="width:${Math.max(d.after, 1.5)}%"></div>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    document.getElementById("toggleDiffBtn").addEventListener("click", () => {
+      showDiff = !showDiff;
+      document.getElementById("diffStateLabel").textContent = showDiff ? "ON" : "OFF";
+      document.getElementById("diffStateLabel").className = showDiff ? "text-emerald-400" : "text-slate-400";
+      renderToBe();
+    });
+
+    renderAsIs();
+    renderToBe();
+    renderDetectors();
+  </script>
+</body>
+</html>

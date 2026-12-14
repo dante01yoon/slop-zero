@@ -12,4 +12,12 @@ infra/terraform/*.tfstate
 infra/terraform/*.tfstate.*
 infra/terraform/terraform.tfvars
 infra/terraform/.terraform.lock.hcl
+infra/aws-terraform/.terraform/
+infra/aws-terraform/*.tfstate
+infra/aws-terraform/*.tfstate.*
+infra/aws-terraform/terraform.tfvars
+infra/aws-terraform/.terraform.lock.hcl
+rust/target/
+video/.hyperframes/
+video/node_modules/
 .DS_Store

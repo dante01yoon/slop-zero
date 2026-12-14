@@ -1,0 +1,124 @@
+<template>
+  <style>
+    #root {
+      position: relative;
+      width: 1920px;
+      height: 1080px;
+      background: radial-gradient(ellipse 80% 55% at 50% 0%, rgba(16, 185, 129, 0.14), #090c10 70%);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      padding: 100px 140px;
+      gap: 40px;
+      font-family: Inter, system-ui, sans-serif;
+    }
+    .top-title {
+      font-size: 56px;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      color: #f8fafc;
+    }
+    .red-t { color: #fb7185; }
+    .green-t { color: #34d399; }
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 40px;
+    }
+    .panel {
+      background: rgba(17, 22, 29, 0.88);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 24px;
+      padding: 40px;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+    .panel-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      padding-bottom: 18px;
+      font-size: 26px;
+      font-weight: 700;
+    }
+    .tag-red {
+      padding: 6px 16px;
+      border-radius: 8px;
+      background: rgba(244, 63, 94, 0.2);
+      color: #fda4af;
+    }
+    .tag-green {
+      padding: 6px 16px;
+      border-radius: 8px;
+      background: rgba(16, 185, 129, 0.2);
+      color: #6ee7b7;
+    }
+    .prose {
+      font-size: 29px;
+      line-height: 1.55;
+      color: #cbd5e1;
+    }
+    .slop {
+      background: rgba(244, 63, 94, 0.28);
+      color: #fecdd3;
+      border-bottom: 3px solid #f43f5e;
+      padding: 2px 6px;
+      border-radius: 6px;
+    }
+    .fresh {
+      background: rgba(16, 185, 129, 0.22);
+      color: #a7f3d0;
+      border-bottom: 3px solid #10b981;
+      padding: 2px 6px;
+      border-radius: 6px;
+    }
+    .foot {
+      font-size: 26px;
+      color: #94a3b8;
+      display: flex;
+      justify-content: space-between;
+    }
+    .foot strong { color: #38bdf8; }
+  </style>
+  <div id="root" data-composition-id="scene-3-highlights" data-start="0" data-duration="5" data-width="1920" data-height="1080">
+    <h2 id="hl-title" class="top-title">
+      Catch slop in <span class="red-t">red.</span> See fresh prose in <span class="green-t">green.</span>
+    </h2>
+    <div class="grid">
+      <div id="panel-asis" class="panel">
+        <div class="panel-head">
+          <span class="tag-red">AS-IS (RAW AI)</span>
+          <span class="red-t">99.95% AI</span>
+        </div>
+        <p class="prose">
+          <span class="slop">That calculus is rapidly changing.</span> Today, nimble teams bypass fixed commitments for cloud GPUs<span class="slop">—</span>and <span class="slop">First,</span> there is sheer speed. In a <span class="slop">landscape</span> where speed beats headcount, GPUs are the great equalizer.
+        </p>
+      </div>
+      <div id="panel-tobe" class="panel">
+        <div class="panel-head">
+          <span class="tag-green">TO-BE (SLOP-ZERO)</span>
+          <span class="green-t">2.0% AVG AI</span>
+        </div>
+        <p class="prose">
+          <span class="fresh">Most small teams don't bother anymore.</span> <span class="fresh">Renting GPUs on demand caught on fast,</span> and cost isn't the biggest reason. <span class="fresh">Grab boxes Tuesday morning, test a risky run, and shut down before dinner.</span>
+        </p>
+      </div>
+    </div>
+    <div id="hl-foot" class="foot">
+      <span>2-Stage Deconstruct &rarr; Rebuild + Exact UI Highlight Offsets</span>
+      <span>Semantic Similarity: <strong>91.9% preserved</strong></span>
+    </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo("#hl-title", { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.45, ease: "power3.out" }, 0.08);
+    tl.fromTo("#panel-asis", { opacity: 0, x: -40 }, { opacity: 1, x: 0, duration: 0.55, ease: "power3.out" }, 0.35);
+    tl.fromTo("#panel-tobe", { opacity: 0, x: 40 }, { opacity: 1, x: 0, duration: 0.55, ease: "power3.out" }, 0.75);
+    tl.fromTo("#hl-foot", { opacity: 0, y: 18 }, { opacity: 1, y: 0, duration: 0.45, ease: "power2.out" }, 1.25);
+    tl.to(["#hl-title", "#panel-asis", "#panel-tobe", "#hl-foot"], { opacity: 0, duration: 0.3, ease: "power2.in" }, 4.6);
+    window.__timelines["scene-3-highlights"] = tl;
+    tl.seek(0);
+  </script>
+</template>
