@@ -1,0 +1,145 @@
+from __future__ import annotations
+
+import asyncio
+import logging
+from contextlib import asynccontextmanager
+from typing import Any
+
+from fastapi import Depends, FastAPI, Header, HTTPException
+from pydantic import BaseModel, Field
+
+from worker.config import WorkerSettings
+from worker.config import settings as default_settings
+from worker.core.llm import LLMClient
+from worker.core.pipeline import (
+    HumanizeRequest,
+    HumanizeResponse,
+    HumanizerPipeline,
+    RewriteSegmentRequest,
+    RewriteSegmentResponse,
+)
+from worker.core.similarity import SimilarityGuard
+from worker.detectors.ensemble import DetectorEnsemble, EnsembleReport
+from worker.watchdog import IdleWatchdog
+
+logger = logging.getLogger(__name__)
+
+
+class EvaluateRequest(BaseModel):
+    text: str = Field(min_length=1)
+    target_avg_pct: float = Field(default=25.0, ge=0.0, le=100.0)
+    target_max_pct: float = Field(default=35.0, ge=0.0, le=100.0)
+
+
+def create_app(
+    cfg: WorkerSettings | None = None,
+    ensemble: DetectorEnsemble | None = None,
+    llm: LLMClient | None = None,
+    similarity: SimilarityGuard | None = None,
+    preload_models: bool = True,
+) -> FastAPI:
+    cfg = cfg or default_settings
+    watchdog = IdleWatchdog(cfg.idle_shutdown_minutes, cfg.idle_shutdown_trigger_file)
+    semaphore = asyncio.Semaphore(cfg.max_concurrent_jobs)
+
+    det_ensemble = ensemble or DetectorEnsemble.from_names(
+        cfg.enabled_detector_list,
+        fast_detectgpt_model=cfg.fast_detectgpt_model,
+        preload=False,
+    )
+    sim_guard = similarity or SimilarityGuard(cfg.similarity_model)
+    llm_client = llm or LLMClient(
+        base_url=cfg.ollama_base_url,
+        model=cfg.ollama_model,
+        api_key=cfg.ollama_api_key,
+        timeout_seconds=cfg.llm_timeout_seconds,
+    )
+    pipeline = HumanizerPipeline(llm=llm_client, ensemble=det_ensemble, similarity=sim_guard)
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI):
+        if preload_models:
+            for det in det_ensemble.detectors:
+                try:
+                    det.load()
+                except Exception as exc:  # noqa: BLE001
+                    logger.warning("Preload failed for %s: %s", det.name, exc)
+            sim_guard.load()
+        watchdog.start()
+        try:
+            yield
+        finally:
+            await watchdog.stop()
+
+    app = FastAPI(title="slop-zero GPU Worker", version="0.1.0", lifespan=lifespan)
+
+    def verify_auth(authorization: str | None = Header(default=None)) -> None:
+        if not cfg.slop_zero_api_key:
+            return
+        expected = f"Bearer {cfg.slop_zero_api_key}"
+        if authorization != expected:
+            raise HTTPException(status_code=401, detail="Invalid or missing Bearer token")
+
+    @app.get("/health")
+    async def health() -> dict[str, Any]:
+        return {
+            "status": "ok",
+            "model": cfg.ollama_model,
+            "detectors": [d.name for d in det_ensemble.detectors],
+        }
+
+    @app.get("/v1/status", dependencies=[Depends(verify_auth)])
+    async def status() -> dict[str, Any]:
+        return {
+            "status": "ok",
+            "model": cfg.ollama_model,
+            "detectors": [d.name for d in det_ensemble.detectors],
+            "idle_elapsed_seconds": watchdog.idle_elapsed_seconds,
+            "seconds_until_shutdown": watchdog.seconds_until_shutdown,
+        }
+
+    @app.post("/v1/evaluate", response_model=EnsembleReport, dependencies=[Depends(verify_auth)])
+    async def evaluate(req: EvaluateRequest) -> EnsembleReport:
+        watchdog.begin_request()
+        try:
+            async with semaphore:
+                return await asyncio.to_thread(
+                    det_ensemble.evaluate,
+                    req.text,
+                    req.target_avg_pct,
+                    req.target_max_pct,
+                )
+        finally:
+            watchdog.end_request()
+
+    @app.post("/v1/humanize", response_model=HumanizeResponse, dependencies=[Depends(verify_auth)])
+    async def humanize(req: HumanizeRequest) -> HumanizeResponse:
+        watchdog.begin_request()
+        try:
+            async with semaphore:
+                return await pipeline.humanize(req)
+        finally:
+            watchdog.end_request()
+
+    @app.post(
+        "/v1/rewrite-segment",
+        response_model=RewriteSegmentResponse,
+        dependencies=[Depends(verify_auth)],
+    )
+    async def rewrite_segment(req: RewriteSegmentRequest) -> RewriteSegmentResponse:
+        watchdog.begin_request()
+        try:
+            async with semaphore:
+                return await pipeline.rewrite_segment(req)
+        finally:
+            watchdog.end_request()
+
+    @app.post("/v1/shutdown", dependencies=[Depends(verify_auth)])
+    async def shutdown_now() -> dict[str, str]:
+        watchdog.trigger_shutdown("manual_api_request")
+        return {"status": "shutdown_scheduled"}
+
+    return app
+
+
+app = create_app(preload_models=True)

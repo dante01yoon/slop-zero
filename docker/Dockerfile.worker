@@ -1,0 +1,25 @@
+FROM python:3.11-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    HF_HOME=/cache/huggingface \
+    SENTENCE_TRANSFORMERS_HOME=/cache/sentence-transformers
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    curl \
+    git \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
+
+WORKDIR /app
+COPY pyproject.toml ./
+COPY worker ./worker
+COPY proxy ./proxy
+COPY eval ./eval
+
+RUN uv pip install --system --no-cache ".[worker]"
+
+EXPOSE 8765
+
+CMD ["uvicorn", "worker.api:app", "--host", "0.0.0.0", "--port", "8765"]

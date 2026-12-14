@@ -1,0 +1,35 @@
+from __future__ import annotations
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class WorkerSettings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+
+    slop_zero_api_key: str = ""
+    ollama_base_url: str = "http://ollama:11434/v1"
+    ollama_model: str = "gemma3:12b"
+    ollama_api_key: str = "ollama"
+    llm_timeout_seconds: float = 120.0
+
+    # Comma-separated list of detector names to load
+    enabled_detectors: str = "slop_heuristics,desklib_deberta,roberta_detector,fast_detectgpt"
+    fast_detectgpt_model: str = "gpt2-medium"
+    similarity_model: str = "sentence-transformers/all-MiniLM-L6-v2"
+
+    # Default evaluation & humanization thresholds
+    default_target_avg_pct: float = 25.0
+    default_target_max_pct: float = 35.0
+    default_min_similarity: float = 0.82
+    max_concurrent_jobs: int = 2
+
+    # Idle auto-shutdown watchdog (0 disables)
+    idle_shutdown_minutes: int = 10
+    idle_shutdown_trigger_file: str = "/var/run/slop-zero/shutdown.trigger"
+
+    @property
+    def enabled_detector_list(self) -> list[str]:
+        return [d.strip() for d in self.enabled_detectors.split(",") if d.strip()]
+
+
+settings = WorkerSettings()

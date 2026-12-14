@@ -1,0 +1,13 @@
+project_id            = "your-gcp-project-id"
+region                = "us-central1"
+zone                  = "us-central1-a"
+vm_name               = "slop-zero-spot-l4"
+machine_type          = "g2-standard-4"
+boot_disk_size_gb     = 80
+repo_url              = "https://github.com/dante01yoon/slop-zero.git"
+repo_branch           = "main"
+api_key               = "replace-with-a-strong-random-token"
+ollama_model          = "gemma3:12b"
+idle_shutdown_minutes = 10
+# Restrict API access to your public IP (run `curl ifconfig.me`), or leave [] if using Tailscale
+allowed_cidrs         = ["203.0.113.10/32"]

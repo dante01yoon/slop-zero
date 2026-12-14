@@ -1,0 +1,47 @@
+services:
+  ollama:
+    image: ollama/ollama:latest
+    restart: unless-stopped
+    environment:
+      - OLLAMA_KEEP_ALIVE=15m
+      - OLLAMA_NUM_PARALLEL=2
+    volumes:
+      - ollama_data:/root/.ollama
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+  worker:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.worker
+    restart: unless-stopped
+    depends_on:
+      - ollama
+    ports:
+      - "${WORKER_PORT:-8765}:8765"
+    env_file:
+      - ../.env
+    environment:
+      - OLLAMA_BASE_URL=http://ollama:11434/v1
+      - IDLE_SHUTDOWN_TRIGGER_FILE=/var/run/slop-zero/shutdown.trigger
+    volumes:
+      - hf_cache:/cache/huggingface
+      - st_cache:/cache/sentence-transformers
+      - /var/run/slop-zero:/var/run/slop-zero
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+volumes:
+  ollama_data:
+  hf_cache:
+  st_cache:

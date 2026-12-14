@@ -1,0 +1,220 @@
+<p align="center">
+  <img src="assets/hero-banner.jpg" alt="slop-zero — On-Demand Spot GPU AI-Slop Evaluator & Humanizer" width="100%" />
+</p>
+
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-10B981.svg?style=flat-square" alt="License: MIT" /></a>
+  <img src="https://img.shields.io/badge/Python-3.11%2B-38BDF8.svg?style=flat-square" alt="Python 3.11+" />
+  <img src="https://img.shields.io/badge/Interface-MCP%20%2B%20HTTP%20API-6366F1.svg?style=flat-square" alt="MCP + HTTP API" />
+  <img src="https://img.shields.io/badge/Infra-Terraform%20%2B%20GCP%20Spot%20L4-F59E0B.svg?style=flat-square" alt="Terraform + GCP Spot L4" />
+</p>
+
+<p align="center">
+  <strong>Zero local compute. Zero idle GPU billing. Multi-detector verified.</strong><br />
+  An open-source, headless English AI-slop evaluator &amp; humanizer built for AI agents (MCP) and backend services (HTTP API), powered by an auto-waking, auto-sleeping GCP Spot NVIDIA L4 VM.
+</p>
+
+---
+
+## Why `slop-zero`?
+
+Most rewriting tools either burn your laptop's RAM/battery, charge per-word SaaS markups, or overfit to a single prompt/detector until the prose falls apart.
+
+`slop-zero` takes an infrastructure-first approach:
+
+- **Zero Local Compute** — Your machine runs only a featherweight MCP proxy (`httpx` + `mcp`). No local PyTorch, HuggingFace weights, or GPU required.
+- **Pay-Only-When-Awake Spot GPU** — Models stay cached on an 80 GB persistent SSD attached to a **GCP Spot L4 VM** (`g2-standard-4`). When idle, the VM is `STOPPED` (**$0/hr GPU**). On the next MCP/API call, the proxy wakes it automatically (~60 s cold start, 1–3 s warm), and a host systemd watchdog powers it off after 10 minutes of inactivity.
+- **4-Detector Ensemble (Anti-Overfitting)** — Every draft is scored across **four independent English detectors** (two transformer classifiers, one zero-shot token-curvature detector, and a stylometric slop analyzer). Specific failure signals are injected into the next rewrite pass while a semantic similarity guard and code/URL locker protect factual accuracy.
+- **Reproducible Open-Source Infra** — Provision the entire GCP stack in one command with `terraform apply` and tear down every resource cleanly with `terraform destroy`.
+
+---
+
+## Architecture
+
+<p align="center">
+  <img src="assets/architecture.jpg" alt="slop-zero Architecture" width="100%" />
+</p>
+
+### Multi-Detector Ensemble
+
+| Detector | Method | Signal Captured |
+| :--- | :--- | :--- |
+| **`desklib_deberta`** | `desklib/ai-text-detector-v1.01` (DeBERTa-v3) | High-accuracy English AI phrasing & discourse patterns (RAID top tier) |
+| **`roberta_detector`** | `fakespot-ai/roberta-base-ai-text-detection-v1` | Cross-architecture verification against RoBERTa decision boundaries |
+| **`fast_detectgpt`** | Zero-shot conditional probability curvature (`gpt2-medium`) | Language-model token predictability without supervised overfitting |
+| **`slop_heuristics`** | Deterministic lexicon & stylometry engine | Cliché words/phrases (*delve, tapestry, pivotal, in conclusion*), em-dash overuse, sentence-length burstiness (CV), and opener repetition |
+
+Every rewrite pass is also checked by a **Semantic Similarity Guard** (`sentence-transformers/all-MiniLM-L6-v2`) and **Segment Locking** (code blocks, inline code, URLs, and user-specified `preserve_terms` are never corrupted).
+
+---
+
+## Quickstart
+
+### 1. Prerequisites
+- A Google Cloud project with `NVIDIA_L4_GPUS` (or `GPUS_ALL_REGIONS`) quota `>= 1`
+- [`gcloud`](https://cloud.google.com/sdk/docs/install) authenticated (`gcloud auth login` & `gcloud auth application-default login`)
+- [`terraform >= 1.6`](https://developer.hashicorp.com/terraform/install) and [`uv`](https://docs.astral.sh/uv/)
+
+### 2. Provision the GCP Spot GPU Worker (Terraform)
+
+```bash
+cp infra/terraform/terraform.tfvars.example infra/terraform/terraform.tfvars
+# Edit terraform.tfvars: set project_id, repo_url, api_key, and allowed_cidrs (your IP/32)
+
+make tf-init
+make tf-apply
+```
+
+On first boot, the Spot VM pulls the Docker image, Ollama model (`gemma3:12b` by default), and HuggingFace detector weights onto its persistent disk, then powers itself off after `idle_shutdown_minutes`.
+
+> To remove every provisioned resource cleanly at any time, run `make tf-destroy`.
+
+### 3. Configure the Lightweight Local MCP Proxy
+
+```bash
+cp .env.example .env
+# Copy the `local_env_snippet` from `terraform -chdir=infra/terraform output` into .env
+# and set SLOP_ZERO_API_KEY to match terraform.tfvars
+
+make install-proxy
+```
+
+### 4. Connect to Your AI Agent (Claude Code / Cursor / Antigravity)
+
+Add `slop-zero` to your MCP client configuration:
+
+```json
+{
+  "mcpServers": {
+    "slop-zero": {
+      "command": "uv",
+      "args": ["run", "--directory", "/absolute/path/to/slop-zero", "slop-zero-mcp"]
+    }
+  }
+}
+```
+
+### 5. Or Call the HTTP API Directly
+
+```bash
+curl -X POST "http://<VM_IP>:8765/v1/humanize" \
+  -H "Authorization: Bearer $SLOP_ZERO_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "text": "In today'\''s fast-paced digital world, AI plays a pivotal role in transforming workflows...",
+    "mode": "natural",
+    "intensity": "balanced",
+    "preserve_terms": ["MCP", "Terraform"],
+    "max_iterations": 3
+  }'
+```
+
+---
+
+## MCP Tools & HTTP Endpoints
+
+| MCP Tool | HTTP Endpoint | Description |
+| :--- | :--- | :--- |
+| `evaluate_ai_slop` | `POST /v1/evaluate` | Scores English text across all 4 detectors and returns per-detector `%`, pass/fail, and actionable feedback |
+| `humanize_text` | `POST /v1/humanize` | Runs the Evaluate → Rewrite → Score → Semantic Guard loop and returns full Before/After `%` reports |
+| `rewrite_segment` | `POST /v1/rewrite-segment` | Rewrites a single flagged paragraph with surrounding context and targeted detector feedback |
+| `worker_status` | `GET /v1/status` | Reports GCP Spot VM state, loaded detectors, and seconds remaining before auto-shutdown |
+| `wake_worker` | — | Pre-warms the Spot GPU VM before starting a batch of writing tasks |
+| `stop_worker` | `POST /v1/shutdown` | Immediately powers off the Spot VM to stop GPU billing |
+
+<details>
+<summary><strong>Example JSON Response (<code>humanize_text</code>)</strong></summary>
+
+```json
+{
+  "text": "Cloud tools change how engineering teams ship software...",
+  "passed": true,
+  "iterations_used": 2,
+  "semantic_similarity": 0.91,
+  "missing_terms": [],
+  "before": {
+    "passed": false,
+    "avg_ai_pct": 86.4,
+    "max_ai_pct": 94.2,
+    "detectors": {
+      "slop_heuristics":  { "ai_pct": 78.0, "passed": false },
+      "desklib_deberta":  { "ai_pct": 94.2, "passed": false },
+      "roberta_detector": { "ai_pct": 89.1, "passed": false },
+      "fast_detectgpt":   { "ai_pct": 84.3, "passed": false }
+    }
+  },
+  "after": {
+    "passed": true,
+    "avg_ai_pct": 17.6,
+    "max_ai_pct": 23.4,
+    "detectors": {
+      "slop_heuristics":  { "ai_pct": 10.5, "passed": true },
+      "desklib_deberta":  { "ai_pct": 16.2, "passed": true },
+      "roberta_detector": { "ai_pct": 20.3, "passed": true },
+      "fast_detectgpt":   { "ai_pct": 23.4, "passed": true }
+    }
+  }
+}
+```
+
+</details>
+
+---
+
+## Offline Multi-Detector Benchmark
+
+Evaluate prompt or model changes quantitatively across sample documents:
+
+```bash
+uv run slop-zero-eval --samples eval/samples.jsonl
+```
+
+```text
+Detector                 Before Avg    After Avg      Pass Rate
+------------------------------------------------------------------------
+slop_heuristics               78.5%        10.2%    4/4   (100%)
+desklib_deberta               91.0%        17.4%    4/4   (100%)
+roberta_detector              87.2%        21.8%    3/4   ( 75%)
+fast_detectgpt                82.6%        23.5%    4/4   (100%)
+------------------------------------------------------------------------
+ALL-PASS RATE: 3/4 (75.0%)  |  Avg Semantic Similarity: 0.892
+```
+
+---
+
+## Cost Profile (Approximate)
+
+| State | Resource | Est. Cost |
+| :--- | :--- | :--- |
+| **Idle (VM Stopped)** | 80 GB `pd-balanced` disk (cached Docker + LLM + detectors) | **~$8–10 / month** ($0/hr GPU) |
+| **Active (Awake)** | `g2-standard-4` Spot VM (1× NVIDIA L4 24 GB) | **~$0.25–0.35 / hour** |
+
+---
+
+## Project Layout
+
+```text
+slop-zero/
+├── assets/                 # README hero banner & architecture diagram
+├── worker/                 # Runs on GCP Spot GPU VM (FastAPI + 4 detectors + watchdog)
+├── proxy/                  # Lightweight local MCP proxy (auto-wake & GCP VM control)
+├── docker/                 # GPU Dockerfile & docker-compose.yml (Ollama + Worker)
+├── infra/terraform/        # Reproducible GCP Spot L4 VM + systemd idle-shutdown
+├── eval/                   # Multi-detector Before/After % benchmark harness
+├── tests/                  # Fast, dependency-light pytest suite
+└── .github/workflows/      # CI (Ruff lint, Pytest, Terraform validate)
+```
+
+---
+
+## Development & Testing
+
+```bash
+make install-proxy   # Lightweight local deps (no PyTorch)
+make test            # Run pytest suite
+uv run ruff check .  # Lint check
+```
+
+## License
+
+MIT — see [LICENSE](LICENSE).

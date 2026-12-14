@@ -1,0 +1,161 @@
+from __future__ import annotations
+
+import logging
+from typing import Any
+
+from worker.detectors.base import BaseDetector, DetectorResult
+
+logger = logging.getLogger(__name__)
+
+
+def _pick_device() -> str:
+    import torch
+
+    if torch.cuda.is_available():
+        return "cuda"
+    if hasattr(torch.backends, "mps") and torch.backends.mps.is_available():
+        return "mps"
+    return "cpu"
+
+
+class DesklibDebertaDetector(BaseDetector):
+    """Desklib DeBERTa-v3-large English AI text detector (RAID benchmark top tier)."""
+
+    name = "desklib_deberta"
+    model_id = "desklib/ai-text-detector-v1.01"
+
+    def __init__(self, model_id: str | None = None, max_length: int = 768) -> None:
+        if model_id:
+            self.model_id = model_id
+        self.max_length = max_length
+        self._tokenizer: Any = None
+        self._model: Any = None
+        self._device: str = "cpu"
+
+    def load(self) -> None:
+        if self._model is not None:
+            return
+        import torch
+        from torch import nn
+        from transformers import AutoConfig, AutoModel, AutoTokenizer, PreTrainedModel
+
+        class DesklibAIDetectionModel(PreTrainedModel):
+            config_class = AutoConfig
+
+            def __init__(self, config: Any) -> None:
+                super().__init__(config)
+                self.model = AutoModel.from_config(config)
+                self.classifier = nn.Linear(config.hidden_size, 1)
+
+            def forward(self, input_ids: Any, attention_mask: Any = None) -> dict[str, Any]:
+                outputs = self.model(input_ids=input_ids, attention_mask=attention_mask)
+                last_hidden = outputs[0]
+                mask_expanded = attention_mask.unsqueeze(-1).expand(last_hidden.size()).float()
+                sum_embeddings = torch.sum(last_hidden * mask_expanded, 1)
+                sum_mask = torch.clamp(mask_expanded.sum(1), min=1e-9)
+                pooled = sum_embeddings / sum_mask
+                logits = self.classifier(pooled)
+                return {"logits": logits}
+
+        self._device = _pick_device()
+        logger.info("Loading %s on %s", self.model_id, self._device)
+        self._tokenizer = AutoTokenizer.from_pretrained(self.model_id)
+        self._model = DesklibAIDetectionModel.from_pretrained(self.model_id)
+        self._model.to(self._device)
+        self._model.eval()
+
+    def score(self, text: str, threshold_pct: float = 35.0) -> DetectorResult:
+        import torch
+
+        self.load()
+        encoded = self._tokenizer(
+            text,
+            padding="max_length",
+            truncation=True,
+            max_length=self.max_length,
+            return_tensors="pt",
+        )
+        input_ids = encoded["input_ids"].to(self._device)
+        attention_mask = encoded["attention_mask"].to(self._device)
+
+        with torch.no_grad():
+            logits = self._model(input_ids=input_ids, attention_mask=attention_mask)["logits"]
+            prob = torch.sigmoid(logits).squeeze().item()
+
+        ai_pct = round(float(prob) * 100.0, 2)
+        feedback = []
+        if ai_pct >= threshold_pct:
+            feedback.append(
+                "DeBERTa classifier flagged formal/predictable AI phrasing; restructure clauses and use more concrete, idiomatic wording."
+            )
+        return DetectorResult(
+            name=self.name,
+            ai_pct=ai_pct,
+            passed=ai_pct < threshold_pct,
+            details={"model": self.model_id, "device": self._device},
+            feedback=feedback,
+        )
+
+
+class RobertaAIDetector(BaseDetector):
+    """RoBERTa-based English AI detector for cross-architecture verification."""
+
+    name = "roberta_detector"
+    model_id = "fakespot-ai/roberta-base-ai-text-detection-v1"
+
+    def __init__(self, model_id: str | None = None, max_length: int = 512) -> None:
+        if model_id:
+            self.model_id = model_id
+        self.max_length = max_length
+        self._tokenizer: Any = None
+        self._model: Any = None
+        self._device: str = "cpu"
+        self._ai_label_idx: int = 1
+
+    def load(self) -> None:
+        if self._model is not None:
+            return
+        from transformers import AutoModelForSequenceClassification, AutoTokenizer
+
+        self._device = _pick_device()
+        logger.info("Loading %s on %s", self.model_id, self._device)
+        self._tokenizer = AutoTokenizer.from_pretrained(self.model_id)
+        self._model = AutoModelForSequenceClassification.from_pretrained(self.model_id)
+        self._model.to(self._device)
+        self._model.eval()
+
+        id2label = getattr(self._model.config, "id2label", {}) or {}
+        for idx, label in id2label.items():
+            if any(tok in str(label).lower() for tok in ("ai", "fake", "generated", "machine", "chatgpt")):
+                self._ai_label_idx = int(idx)
+                break
+
+    def score(self, text: str, threshold_pct: float = 35.0) -> DetectorResult:
+        import torch
+
+        self.load()
+        encoded = self._tokenizer(
+            text,
+            truncation=True,
+            max_length=self.max_length,
+            return_tensors="pt",
+        ).to(self._device)
+
+        with torch.no_grad():
+            logits = self._model(**encoded).logits
+            probs = torch.softmax(logits, dim=-1).squeeze(0)
+            ai_prob = probs[self._ai_label_idx].item()
+
+        ai_pct = round(float(ai_prob) * 100.0, 2)
+        feedback = []
+        if ai_pct >= threshold_pct:
+            feedback.append(
+                "RoBERTa classifier flagged AI-like transitions and tone; break symmetrical paragraph structures and avoid generic summaries."
+            )
+        return DetectorResult(
+            name=self.name,
+            ai_pct=ai_pct,
+            passed=ai_pct < threshold_pct,
+            details={"model": self.model_id, "device": self._device},
+            feedback=feedback,
+        )
