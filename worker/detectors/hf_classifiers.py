@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import logging
-from typing import Any
+from typing import Any, ClassVar
 
 from worker.detectors.base import BaseDetector, DetectorResult
 
@@ -41,7 +41,7 @@ class DesklibDebertaDetector(BaseDetector):
 
         class DesklibAIDetectionModel(PreTrainedModel):
             config_class = AutoConfig
-            _tied_weights_keys: dict[str, str] = {}
+            _tied_weights_keys: ClassVar[dict[str, str]] = {}
 
             def __init__(self, config: Any) -> None:
                 super().__init__(config)

@@ -53,7 +53,7 @@ async def test_pipeline_iterates_with_feedback_and_passes() -> None:
     assert resp.passed is True
     assert resp.iterations_used == 1
     assert resp.after.avg_ai_pct < resp.before.avg_ai_pct
-    assert "Detector feedback to address" in llm.prompts[0]
+    assert "Detector & de-slop instructions" in llm.prompts[0]
 
 
 async def test_rewrite_segment_preserves_locked_url() -> None:
@@ -80,3 +80,64 @@ def test_watchdog_writes_trigger_file(tmp_path: Path) -> None:
     wd.trigger_shutdown("test_reason")
     assert trigger.exists()
     assert trigger.read_text(encoding="utf-8").strip() == "test_reason"
+
+
+async def test_pipeline_pushes_lower_similarity_and_overlap() -> None:
+    original = (
+        "Cloud tools change how engineering teams ship software every week. "
+        "Modern automation boosts productivity and helps teams collaborate without friction. "
+        "When teams cut manual steps, developers spend more time shipping features that matter."
+    )
+    # 1st LLM call = outline extraction (because intensity="aggressive")
+    outline = "- Cloud tools speed up weekly releases\n- Automation reduces manual friction\n- Engineers focus on product"
+    # Attempt 1 copies too many 3-grams; Attempt 2 rewrites boldly with fresh wording
+    too_close = (
+        "Cloud tools change how engineering teams ship software every single week. "
+        "Modern automation boosts productivity and helps teams collaborate without friction."
+    )
+    fresh_rewrite = (
+        "Small dev shops ship faster once they stop running manual release checklists. "
+        "Automated pipelines free up hours each sprint, letting engineers focus on real product work "
+        "instead of fighting flaky build scripts."
+    )
+    llm = FakeLLM([outline, too_close, fresh_rewrite])
+    ensemble = DetectorEnsemble([SlopHeuristicsDetector()])
+    sim = SimilarityGuard()
+    sim._fallback_mode = True
+
+    pipeline = HumanizerPipeline(llm=llm, ensemble=ensemble, similarity=sim)
+    resp = await pipeline.humanize(
+        HumanizeRequest(
+            text=original,
+            mode="natural",
+            intensity="aggressive",
+            max_iterations=3,
+            min_similarity=0.05,
+            max_similarity=0.70,
+            max_lexical_overlap=0.15,
+        )
+    )
+
+    assert resp.iterations_used == 2
+    assert resp.within_similarity_band is True
+    assert resp.lexical_overlap <= 0.15
+    assert "Factual bullet outline to expand into fresh prose" in llm.prompts[1]
+    assert "Surface 3-gram overlap is too high" in llm.prompts[2]
+    assert "Avoid reusing:" in llm.prompts[2]
+
+
+def test_deslop_plan_suggests_low_slop_replacements_and_structure() -> None:
+    from worker.core.deslop import build_deslop_plan
+
+    text = (
+        "First, in today's fast-paced digital world, teams delve into complex systems.\n\n"
+        "Second, this plays a pivotal role in bolstering seamless delivery—without slowing down—across teams."
+    )
+    plan = build_deslop_plan(text)
+    matched = {s.matched for s in plan.suggestions}
+    assert "in today's ... world" in matched
+    assert "plays a crucial/pivotal role in" in matched
+    assert "delve" in matched
+    assert "seamless" in matched
+    assert any("First / Second / Finally" in issue for issue in plan.structural_issues)
+    assert any("em-dashes" in issue for issue in plan.structural_issues)

@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 
 from worker.config import WorkerSettings
 from worker.config import settings as default_settings
+from worker.core.deslop import DeslopPlan, build_deslop_plan
 from worker.core.llm import LLMClient
 from worker.core.pipeline import (
     HumanizeRequest,
@@ -131,6 +132,14 @@ def create_app(
         try:
             async with semaphore:
                 return await pipeline.rewrite_segment(req)
+        finally:
+            watchdog.end_request()
+
+    @app.post("/v1/suggest-edits", response_model=DeslopPlan, dependencies=[Depends(verify_auth)])
+    async def suggest_edits(req: EvaluateRequest) -> DeslopPlan:
+        watchdog.begin_request()
+        try:
+            return build_deslop_plan(req.text)
         finally:
             watchdog.end_request()
 

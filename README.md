@@ -44,7 +44,7 @@ Most rewriting tools either burn your laptop's RAM/battery, charge per-word SaaS
 | **`fast_detectgpt`** | Zero-shot conditional probability curvature (`gpt2-medium`) | Language-model token predictability without supervised overfitting |
 | **`slop_heuristics`** | Deterministic lexicon & stylometry engine | Cliché words/phrases (*delve, tapestry, pivotal, in conclusion*), em-dash overuse, sentence-length burstiness (CV), and opener repetition |
 
-Every rewrite pass is also checked by a **Semantic Similarity Guard** (`sentence-transformers/all-MiniLM-L6-v2`) and **Segment Locking** (code blocks, inline code, URLs, and user-specified `preserve_terms` are never corrupted).
+Every rewrite pass is also checked by a **Similarity & Divergence Guard** (`sentence-transformers/all-MiniLM-L6-v2` semantic band `min_similarity..max_similarity` + 3-gram `max_lexical_overlap` cap to push fresher wording) and **Segment Locking** (code blocks, inline code, URLs, and user-specified `preserve_terms` are never corrupted).
 
 ---
 
@@ -94,6 +94,12 @@ Add `slop-zero` to your MCP client configuration:
 }
 ```
 
+Or install the bundled agent skill (`skills/slop-zero/SKILL.md`) for direct low-slop English writing and optional MCP verification:
+
+```bash
+npx skills add dante01yoon/slop-zero
+```
+
 ### 5. Or Call the HTTP API Directly
 
 ```bash
@@ -116,7 +122,8 @@ curl -X POST "http://<VM_IP>:8765/v1/humanize" \
 | MCP Tool | HTTP Endpoint | Description |
 | :--- | :--- | :--- |
 | `evaluate_ai_slop` | `POST /v1/evaluate` | Scores English text across all 4 detectors and returns per-detector `%`, pass/fail, and actionable feedback |
-| `humanize_text` | `POST /v1/humanize` | Runs the Evaluate → Rewrite → Score → Semantic Guard loop and returns full Before/After `%` reports |
+| `humanize_text` | `POST /v1/humanize` | Runs Evaluate → (2-stage Deconstruct/Rebuild) → Score → Similarity/Overlap Guard loop (`min_similarity`, `max_similarity`, `max_lexical_overlap`, `restructure`) |
+| `suggest_deslop_edits` | `POST /v1/suggest-edits` | Returns concrete low-slop word/phrase replacements and structural rewrite suggestions |
 | `rewrite_segment` | `POST /v1/rewrite-segment` | Rewrites a single flagged paragraph with surrounding context and targeted detector feedback |
 | `worker_status` | `GET /v1/status` | Reports GCP Spot VM state, loaded detectors, and seconds remaining before auto-shutdown |
 | `wake_worker` | — | Pre-warms the Spot GPU VM before starting a batch of writing tasks |

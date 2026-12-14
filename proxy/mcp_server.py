@@ -43,28 +43,45 @@ async def humanize_text(
     text: str,
     mode: Literal["natural", "academic", "casual", "concise"] = "natural",
     intensity: Literal["light", "balanced", "aggressive"] = "balanced",
+    restructure: bool = False,
     preserve_terms: list[str] | None = None,
     max_iterations: int = 3,
     target_avg_pct: float = 25.0,
     target_max_pct: float = 35.0,
-    min_similarity: float = 0.82,
+    min_similarity: float = 0.75,
+    max_similarity: float = 1.0,
+    max_lexical_overlap: float = 0.20,
     auto_wake: bool = True,
 ) -> dict[str, Any]:
-    """Rewrite English text to remove AI slop while preserving meaning, returning Before/After detector % reports."""
+    """Rewrite English text to remove AI slop and reduce surface overlap while keeping core facts.
+
+    Set restructure=True (or intensity='aggressive') for 2-stage Deconstruct -> Rebuild
+    sentence restructuring. Set max_similarity (e.g. 0.78) and max_lexical_overlap (e.g. 0.12)
+    to enforce lower similarity to the source text.
+    """
     return await _client.post_json(
         "/v1/humanize",
         {
             "text": text,
             "mode": mode,
             "intensity": intensity,
+            "restructure": restructure,
             "preserve_terms": preserve_terms or [],
             "max_iterations": max_iterations,
             "target_avg_pct": target_avg_pct,
             "target_max_pct": target_max_pct,
             "min_similarity": min_similarity,
+            "max_similarity": max_similarity,
+            "max_lexical_overlap": max_lexical_overlap,
         },
         auto_wake=auto_wake,
     )
+
+
+@mcp.tool()
+async def suggest_deslop_edits(text: str, auto_wake: bool = True) -> dict[str, Any]:
+    """Return concrete low-slop word/phrase replacements and structural rewrite suggestions."""
+    return await _client.post_json("/v1/suggest-edits", {"text": text}, auto_wake=auto_wake)
 
 
 @mcp.tool()

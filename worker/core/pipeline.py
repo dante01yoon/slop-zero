@@ -4,6 +4,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from worker.core.deslop import build_deslop_plan
 from worker.core.llm import LLMClient
 from worker.core.locking import lock_segments
 from worker.core.similarity import SimilarityGuard
@@ -57,15 +58,42 @@ Rules:
 5. Output ONLY the rewritten English text. No preamble, no quotes, no explanation."""
 
 
+OUTLINE_SYSTEM_PROMPT = """You extract only the raw factual points, numbers, examples, and placeholder tokens (__LOCK_0__) from an English passage.
+Strip away all rhetoric, transitions, clichés, and original sentence structures.
+Output 4-10 terse, plain bullet points. No intro, no outro."""
+
+REBUILD_FROM_OUTLINE_GUIDE = (
+    "Write fresh, grounded English prose strictly from these factual bullets. "
+    "Do NOT imitate the original paragraph cadence or list openers (no First/Second/Finally). "
+    "Invert clause order, use plain active verbs, and mix short punchy sentences (5-10 words) with longer ones."
+)
+
+
 class HumanizeRequest(BaseModel):
     text: str = Field(min_length=1)
     mode: ModeType = "natural"
     intensity: IntensityType = "balanced"
+    restructure: bool = Field(
+        default=False,
+        description="Use 2-stage Deconstruct (extract factual bullets) -> Rebuild to break sentence skeletons and lower similarity",
+    )
     preserve_terms: list[str] = Field(default_factory=list)
     max_iterations: int = Field(default=3, ge=1, le=5)
     target_avg_pct: float = Field(default=25.0, ge=0.0, le=100.0)
     target_max_pct: float = Field(default=35.0, ge=0.0, le=100.0)
-    min_similarity: float = Field(default=0.82, ge=0.0, le=1.0)
+    min_similarity: float = Field(default=0.75, ge=0.0, le=1.0)
+    max_similarity: float = Field(
+        default=1.0,
+        ge=0.0,
+        le=1.0,
+        description="Upper bound on semantic similarity (e.g. 0.80 pushes stronger structural divergence)",
+    )
+    max_lexical_overlap: float = Field(
+        default=0.20,
+        ge=0.0,
+        le=1.0,
+        description="Upper bound on 3-gram surface wording overlap with the original text",
+    )
 
 
 class HumanizeResponse(BaseModel):
@@ -73,6 +101,8 @@ class HumanizeResponse(BaseModel):
     passed: bool
     iterations_used: int
     semantic_similarity: float
+    lexical_overlap: float
+    within_similarity_band: bool
     missing_terms: list[str]
     before: EnsembleReport
     after: EnsembleReport
@@ -111,42 +141,75 @@ class HumanizerPipeline:
             target_max_pct=req.target_max_pct,
         )
 
-        # Already clean: return immediately without wasting LLM tokens
-        if before_report.passed:
+        # Already clean AND caller did not request divergence below original wording
+        if before_report.passed and req.max_similarity >= 0.99 and req.max_lexical_overlap >= 0.99:
             return HumanizeResponse(
                 text=req.text,
                 passed=True,
                 iterations_used=0,
                 semantic_similarity=1.0,
+                lexical_overlap=1.0,
+                within_similarity_band=True,
                 missing_terms=[],
                 before=before_report,
                 after=before_report,
             )
 
         locked = lock_segments(req.text, req.preserve_terms)
+        deslop_plan = build_deslop_plan(req.text)
         base_temp, intensity_guide = INTENSITY_PARAMS[req.intensity]
         mode_guide = MODE_GUIDES[req.mode]
 
         best_text = req.text
         best_report = before_report
         best_sim = 1.0
+        best_overlap = 1.0
+        best_in_band = False
         best_missing: list[str] = []
 
+        # Optional 2-stage structural deconstruct -> rebuild (enabled explicitly or on aggressive mode)
+        use_two_stage = req.restructure or req.intensity == "aggressive"
+        outline_bullets: str | None = None
+        if use_two_stage:
+            outline_bullets = await self.llm.complete(
+                system_prompt=OUTLINE_SYSTEM_PROMPT,
+                user_prompt=f"Extract factual bullet points:\n\n{locked.text}",
+                temperature=0.3,
+                top_p=0.9,
+            )
+
         current_text = locked.text
-        current_feedback = list(before_report.feedback)
+        current_feedback = list(dict.fromkeys([*before_report.feedback, *deslop_plan.prompt_instructions]))
+        if req.max_similarity < 0.99 or req.max_lexical_overlap < 0.99:
+            current_feedback.append(
+                f"Rephrase boldly with fresh wording and restructured sentences "
+                f"(target semantic similarity {req.min_similarity:.2f}-{req.max_similarity:.2f}, "
+                f"3-gram lexical overlap <= {req.max_lexical_overlap:.2f})."
+            )
         iterations_used = 0
 
         for step in range(1, req.max_iterations + 1):
             iterations_used = step
             temp = min(1.15, base_temp + 0.08 * (step - 1))
-            user_prompt = self._build_prompt(
-                text=current_text,
-                mode_guide=mode_guide,
-                intensity_guide=intensity_guide,
-                preserve_terms=req.preserve_terms,
-                feedback=current_feedback,
-                attempt=step,
-            )
+            if step == 1 and outline_bullets:
+                user_prompt = self._build_prompt(
+                    text=outline_bullets,
+                    mode_guide=f"{mode_guide}\n{REBUILD_FROM_OUTLINE_GUIDE}",
+                    intensity_guide=intensity_guide,
+                    preserve_terms=req.preserve_terms,
+                    feedback=current_feedback,
+                    attempt=step,
+                    source_label="Factual bullet outline to expand into fresh prose",
+                )
+            else:
+                user_prompt = self._build_prompt(
+                    text=current_text,
+                    mode_guide=mode_guide,
+                    intensity_guide=intensity_guide,
+                    preserve_terms=req.preserve_terms,
+                    feedback=current_feedback,
+                    attempt=step,
+                )
             raw_candidate = await self.llm.complete(
                 system_prompt=SYSTEM_PROMPT,
                 user_prompt=user_prompt,
@@ -154,6 +217,7 @@ class HumanizerPipeline:
             )
             restored = locked.restore(raw_candidate)
             sim = self.similarity.similarity(req.text, restored)
+            overlap, repeated_phrases = self.similarity.lexical_overlap(req.text, restored)
             missing = locked.verify_preserved(restored, req.preserve_terms)
             cand_report = self.ensemble.evaluate(
                 restored,
@@ -161,26 +225,46 @@ class HumanizerPipeline:
                 target_max_pct=req.target_max_pct,
             )
 
-            # Accept candidate as new best if it preserves meaning & improves AI score
             meaning_ok = sim >= req.min_similarity and not missing
-            is_better = cand_report.avg_ai_pct < best_report.avg_ai_pct
-            if meaning_ok and (is_better or best_text == req.text):
+            divergence_ok = sim <= req.max_similarity and overlap <= req.max_lexical_overlap
+            in_band = meaning_ok and divergence_ok
+
+            # Prefer candidates inside the similarity/overlap band, then lower AI %
+            is_better = (
+                (in_band and not best_in_band)
+                or (in_band == best_in_band and cand_report.avg_ai_pct < best_report.avg_ai_pct)
+                or (best_text == req.text and meaning_ok)
+            )
+            if meaning_ok and is_better:
                 best_text = restored
                 best_report = cand_report
                 best_sim = sim
+                best_overlap = overlap
+                best_in_band = in_band
                 best_missing = missing
 
-            if meaning_ok and cand_report.passed:
+            if in_band and cand_report.passed:
                 break
 
-            # Feed specific detector & guard failures into the next iteration
+            # Feed specific detector, meaning, & divergence failures into the next iteration
             next_feedback = list(cand_report.feedback)
             if sim < req.min_similarity:
                 next_feedback.append(
-                    f"Previous rewrite drifted too far from original meaning (similarity={sim:.2f}); stay closer to the original facts."
+                    f"Previous rewrite drifted too far from original meaning (similarity={sim:.2f} < {req.min_similarity:.2f}); stay closer to the original facts."
                 )
                 current_text = locked.text
             else:
+                if sim > req.max_similarity:
+                    next_feedback.append(
+                        f"Previous rewrite is still too similar to the original (similarity={sim:.2f} > {req.max_similarity:.2f}); "
+                        "reorganize paragraph order, invert clause structures, and reframe examples from a fresh angle."
+                    )
+                if overlap > req.max_lexical_overlap:
+                    phrase_hint = f" Avoid reusing: {', '.join(repeated_phrases[:5])}." if repeated_phrases else ""
+                    next_feedback.append(
+                        f"Surface 3-gram overlap is too high ({overlap:.2f} > {req.max_lexical_overlap:.2f}); "
+                        f"replace phrasing from scratch instead of swapping synonyms.{phrase_hint}"
+                    )
                 current_text = lock_segments(restored, req.preserve_terms).text
             if missing:
                 next_feedback.append(f"You MUST include these exact terms: {', '.join(missing)}")
@@ -188,9 +272,11 @@ class HumanizerPipeline:
 
         return HumanizeResponse(
             text=best_text,
-            passed=best_report.passed and best_sim >= req.min_similarity and not best_missing,
+            passed=best_report.passed and best_in_band and not best_missing,
             iterations_used=iterations_used,
             semantic_similarity=best_sim,
+            lexical_overlap=best_overlap,
+            within_similarity_band=best_in_band,
             missing_terms=best_missing,
             before=before_report,
             after=best_report,
@@ -226,6 +312,7 @@ class HumanizerPipeline:
         preserve_terms: list[str],
         feedback: list[str],
         attempt: int,
+        source_label: str = "Text to rewrite",
     ) -> str:
         parts = [
             f"Style goal: {mode_guide}",
@@ -235,6 +322,6 @@ class HumanizerPipeline:
             parts.append(f"Keep these exact terms unchanged: {', '.join(preserve_terms)}")
         if feedback:
             bullet_list = "\n".join(f"- {item}" for item in feedback)
-            parts.append(f"Detector feedback to address (attempt #{attempt}):\n{bullet_list}")
-        parts.append(f"Text to rewrite:\n{text}")
+            parts.append(f"Detector & de-slop instructions (attempt #{attempt}):\n{bullet_list}")
+        parts.append(f"{source_label}:\n{text}")
         return "\n\n".join(parts)
