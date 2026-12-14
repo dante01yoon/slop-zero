@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+    <style>
+      :root {
+        --ground: #090c10;
+        --ink: #f0f6fc;
+        --font-display: Inter, system-ui, sans-serif;
+      }
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body {
+        width: 1920px;
+        height: 1080px;
+        overflow: hidden;
+        background: var(--ground);
+        color: var(--ink);
+        font-family: var(--font-display);
+      }
+      #root {
+        position: relative;
+        width: 1920px;
+        height: 1080px;
+        overflow: hidden;
+        background: var(--ground);
+      }
+      .scene-host {
+        position: absolute;
+        inset: 0;
+        width: 1920px;
+        height: 1080px;
+      }
+    </style>
+  </head>
+  <body>
+    <div
+      id="root"
+      data-composition-id="main"
+      data-start="0"
+      data-duration="315.24"
+      data-width="1920"
+      data-height="1080"
+    >
+      <!-- 8 Synchronized YouTube Chapters -->
+      <div id="host-ch1" class="clip scene-host" data-composition-id="ch1" data-composition-src="compositions/ch1.html" data-start="0" data-duration="36.85" data-track-index="0" data-track-kind="graphics"></div>
+      <div id="host-ch2" class="clip scene-host" data-composition-id="ch2" data-composition-src="compositions/ch2.html" data-start="36.85" data-duration="41.96" data-track-index="0" data-track-kind="graphics"></div>
+      <div id="host-ch3" class="clip scene-host" data-composition-id="ch3" data-composition-src="compositions/ch3.html" data-start="78.81" data-duration="40.83" data-track-index="0" data-track-kind="graphics"></div>
+      <div id="host-ch4" class="clip scene-host" data-composition-id="ch4" data-composition-src="compositions/ch4.html" data-start="119.64" data-duration="39.47" data-track-index="0" data-track-kind="graphics"></div>
+      <div id="host-ch5" class="clip scene-host" data-composition-id="ch5" data-composition-src="compositions/ch5.html" data-start="159.11" data-duration="49.08" data-track-index="0" data-track-kind="graphics"></div>
+      <div id="host-ch6" class="clip scene-host" data-composition-id="ch6" data-composition-src="compositions/ch6.html" data-start="208.19" data-duration="40.24" data-track-index="0" data-track-kind="graphics"></div>
+      <div id="host-ch7" class="clip scene-host" data-composition-id="ch7" data-composition-src="compositions/ch7.html" data-start="248.43" data-duration="40.59" data-track-index="0" data-track-kind="graphics"></div>
+      <div id="host-ch8" class="clip scene-host" data-composition-id="ch8" data-composition-src="compositions/ch8.html" data-start="289.02" data-duration="26.22" data-track-index="0" data-track-kind="graphics"></div>
+
+      <!-- Voiceover Audio Track (per chapter) -->
+      <audio id="vo-ch1" class="clip" src="assets/audio/ch1.mp3" data-start="0.3" data-duration="35.85" data-track-index="1"></audio>
+      <audio id="vo-ch2" class="clip" src="assets/audio/ch2.mp3" data-start="37.15" data-duration="40.96" data-track-index="1"></audio>
+      <audio id="vo-ch3" class="clip" src="assets/audio/ch3.mp3" data-start="79.11" data-duration="39.83" data-track-index="1"></audio>
+      <audio id="vo-ch4" class="clip" src="assets/audio/ch4.mp3" data-start="119.94" data-duration="38.47" data-track-index="1"></audio>
+      <audio id="vo-ch5" class="clip" src="assets/audio/ch5.mp3" data-start="159.41" data-duration="48.08" data-track-index="1"></audio>
+      <audio id="vo-ch6" class="clip" src="assets/audio/ch6.mp3" data-start="208.49" data-duration="39.24" data-track-index="1"></audio>
+      <audio id="vo-ch7" class="clip" src="assets/audio/ch7.mp3" data-start="248.73" data-duration="39.59" data-track-index="1"></audio>
+      <audio id="vo-ch8" class="clip" src="assets/audio/ch8.mp3" data-start="289.32" data-duration="25.22" data-track-index="1"></audio>
+
+      <!-- Subtle Ambient BGM Bed -->
+      <audio id="bgm-bed" class="clip" src="assets/audio/bgm.mp3" data-start="0" data-duration="315.24" data-track-index="2"></audio>
+    </div>
+    <script>
+      const tl = gsap.timeline({ paused: true });
+      tl.set("#root", { opacity: 1 }, 0);
+      window.__timelines["main"] = tl;
+      tl.seek(0);
+    </script>
+  </body>
+</html>

@@ -12,8 +12,13 @@ class WorkerSettings(BaseSettings):
     ollama_api_key: str = "ollama"
     llm_timeout_seconds: float = 120.0
 
+    # Pluggable rewriter backends: llm | high_entropy_llm | dipper | lora
+    default_rewriter: str = "high_entropy_llm"
+    dipper_model: str = "kalpeshk2011/dipper-paraphraser-xxl"
+    lora_model: str = ""
+
     # Comma-separated list of detector names to load
-    enabled_detectors: str = "slop_heuristics,desklib_deberta,roberta_detector,fast_detectgpt"
+    enabled_detectors: str = "slop_heuristics,desklib_deberta,roberta_detector,fast_detectgpt,perplexity_gate"
     fast_detectgpt_model: str = "gpt2-medium"
     similarity_model: str = "sentence-transformers/all-MiniLM-L6-v2"
 

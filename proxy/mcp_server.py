@@ -43,6 +43,8 @@ async def humanize_text(
     text: str,
     mode: Literal["natural", "academic", "casual", "concise"] = "natural",
     intensity: Literal["light", "balanced", "aggressive"] = "balanced",
+    rewriter: Literal["llm", "high_entropy_llm", "dipper", "lora"] = "high_entropy_llm",
+    candidates: int = 1,
     restructure: bool = False,
     preserve_terms: list[str] | None = None,
     max_iterations: int = 3,
@@ -55,9 +57,9 @@ async def humanize_text(
 ) -> dict[str, Any]:
     """Rewrite English text to remove AI slop and reduce surface overlap while keeping core facts.
 
-    Set restructure=True (or intensity='aggressive') for 2-stage Deconstruct -> Rebuild
-    sentence restructuring. Set max_similarity (e.g. 0.78) and max_lexical_overlap (e.g. 0.12)
-    to enforce lower similarity to the source text.
+    Pick rewriter='high_entropy_llm' (default), 'dipper', 'lora' (user-trained QLoRA/DPO), or 'llm'.
+    Set candidates=2..4 for Best-of-N perplexity/detector selection, and restructure=True for
+    2-stage Deconstruct -> Rebuild.
     """
     return await _client.post_json(
         "/v1/humanize",
@@ -65,6 +67,8 @@ async def humanize_text(
             "text": text,
             "mode": mode,
             "intensity": intensity,
+            "rewriter": rewriter,
+            "candidates": candidates,
             "restructure": restructure,
             "preserve_terms": preserve_terms or [],
             "max_iterations": max_iterations,

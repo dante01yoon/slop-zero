@@ -232,6 +232,25 @@ Every `/v1/evaluate`, `/v1/humanize`, and `/v1/rewrite-segment` response include
 
 ---
 
+## Pluggable Rewriter Backends &amp; Custom QLoRA/DPO Fine-Tuning
+
+Users can pick (or extend via [`BaseRewriter`](worker/rewriters/base.py)) how text is rewritten per request (`rewriter` + Best-of-N `candidates` + `perplexity_gate`):
+
+| Rewriter Backend | `rewriter` | How It Works | Best For |
+| :--- | :---: | :--- | :--- |
+| **High-Entropy LLM** | `high_entropy_llm` | Ollama/vLLM with `temp >= 1.15`, `frequency_penalty`, `presence_penalty` + Best-of-N | Default zero-training perplexity perturbation |
+| **Standard LLM** | `llm` | Standard Ollama/vLLM chat completion | Fast light polish |
+| **DIPPER Paraphraser** | `dipper` | `kalpeshk2011/dipper-paraphraser-xxl` (`lex_diversity`, `order_diversity`) | Strong structural &amp; lexical reordering |
+| **Custom Humanizer LoRA** | `lora` | Your own QLoRA + DPO adapter trained via [`train/`](train/README.md) | Commercial-grade ZeroGPT / Turnitin / Solvely bypass |
+
+<p align="center">
+  <img src="assets/finetune-pipeline.jpg" alt="slop-zero Humanizer QLoRA + DPO Fine-Tuning Pipeline" width="100%" />
+</p>
+
+See [`train/README.md`](train/README.md) for the complete 4-step QLoRA + DPO training guide (`~$0.60` on 1× NVIDIA L4 Spot GPU).
+
+---
+
 ## Offline Multi-Detector Benchmark
 
 Evaluate prompt or model changes quantitatively across sample documents:

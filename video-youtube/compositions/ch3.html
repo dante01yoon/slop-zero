@@ -1,0 +1,49 @@
+<template>
+  <style>
+    #root {
+      position: relative; width: 1920px; height: 1080px;
+      background: radial-gradient(ellipse 75% 55% at 50% 0%, rgba(56,189,248,0.14), #090c10 70%);
+      padding: 96px 140px; display: flex; flex-direction: column; justify-content: space-between;
+      font-family: Inter, system-ui, sans-serif; color: #f8fafc;
+    }
+    .kicker { font-size: 28px; font-weight: 700; color: #7dd3fc; letter-spacing: 0.06em; }
+    h1 { font-size: 62px; font-weight: 800; letter-spacing: -0.03em; }
+    .rows { display: flex; flex-direction: column; gap: 22px; }
+    .row {
+      display: flex; align-items: center; justify-content: space-between;
+      background: rgba(17,22,29,0.92); border: 1px solid rgba(56,189,248,0.22);
+      border-radius: 18px; padding: 26px 36px;
+    }
+    .r-name { font-size: 32px; font-weight: 700; font-family: "JetBrains Mono", monospace; color: #38bdf8; width: 420px; }
+    .r-desc { font-size: 28px; color: #cbd5e1; flex: 1; }
+    .guard {
+      background: rgba(16,185,129,0.14); border: 1px solid rgba(16,185,129,0.38);
+      border-radius: 18px; padding: 24px 36px; font-size: 29px; color: #a7f3d0; font-weight: 600;
+    }
+    .chap-bar { display: flex; justify-content: space-between; font-size: 28px; color: #94a3b8; border-top: 1px solid rgba(255,255,255,0.1); padding-top: 20px; }
+  </style>
+  <div id="root" data-composition-id="ch3" data-start="0" data-duration="40.83" data-width="1920" data-height="1080">
+    <div>
+      <div class="kicker">CHAPTER 03 / 08 &bull; UNDER THE HOOD</div>
+      <h1>4 Independent Detectors (Zero Single-Model Overfitting)</h1>
+    </div>
+    <div class="rows">
+      <div id="c3-1" class="row"><span class="r-name">desklib_deberta</span><span class="r-desc">DeBERTa-v3 supervised classifier (RAID benchmark top tier)</span></div>
+      <div id="c3-2" class="row"><span class="r-name">roberta_detector</span><span class="r-desc">Fakespot RoBERTa cross-architecture verification</span></div>
+      <div id="c3-3" class="row"><span class="r-name">fast_detectgpt</span><span class="r-desc">Zero-shot conditional probability curvature (gpt2-medium)</span></div>
+      <div id="c3-4" class="row"><span class="r-name">slop_heuristics</span><span class="r-desc">Deterministic cliché phrases, em-dash chains &amp; burstiness CV</span></div>
+      <div id="c3-5" class="guard">+ MiniLM Semantic Similarity Guard &amp; Code / URL / Term Locking</div>
+    </div>
+    <div class="chap-bar"><span>Every draft must pass all 4 detectors</span><span>Next: 2-Stage Deconstruct &rarr; Rebuild &rarr;</span></div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo("#c3-1", { opacity: 0, x: -30 }, { opacity: 1, x: 0, duration: 0.65, ease: "power3.out" }, 11.0);
+    tl.fromTo("#c3-2", { opacity: 0, x: -30 }, { opacity: 1, x: 0, duration: 0.65, ease: "power3.out" }, 16.5);
+    tl.fromTo("#c3-3", { opacity: 0, x: -30 }, { opacity: 1, x: 0, duration: 0.65, ease: "power3.out" }, 21.0);
+    tl.fromTo("#c3-4", { opacity: 0, x: -30 }, { opacity: 1, x: 0, duration: 0.65, ease: "power3.out" }, 27.5);
+    tl.fromTo("#c3-5", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.65, ease: "power3.out" }, 33.0);
+    window.__timelines["ch3"] = tl;
+    tl.seek(0);
+  </script>
+</template>

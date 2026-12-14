@@ -10,9 +10,11 @@ from worker.core.llm import LLMClient
 from worker.core.locking import lock_segments
 from worker.core.similarity import SimilarityGuard
 from worker.detectors.ensemble import DetectorEnsemble, EnsembleReport
+from worker.rewriters.base import BaseRewriter
 
 ModeType = Literal["natural", "academic", "casual", "concise"]
 IntensityType = Literal["light", "balanced", "aggressive"]
+RewriterType = Literal["llm", "high_entropy_llm", "dipper", "lora"]
 
 MODE_GUIDES: dict[ModeType, str] = {
     "natural": (
@@ -74,6 +76,16 @@ class HumanizeRequest(BaseModel):
     text: str = Field(min_length=1)
     mode: ModeType = "natural"
     intensity: IntensityType = "balanced"
+    rewriter: RewriterType = Field(
+        default="high_entropy_llm",
+        description="Rewriter backend: llm | high_entropy_llm | dipper | lora",
+    )
+    candidates: int = Field(
+        default=1,
+        ge=1,
+        le=4,
+        description="Best-of-N candidates per iteration (higher = better perplexity/detector pass rate)",
+    )
     restructure: bool = Field(
         default=False,
         description="Use 2-stage Deconstruct (extract factual bullets) -> Rebuild to break sentence skeletons and lower similarity",
@@ -132,10 +144,35 @@ class HumanizerPipeline:
         llm: LLMClient,
         ensemble: DetectorEnsemble,
         similarity: SimilarityGuard,
+        rewriters: dict[str, BaseRewriter] | None = None,
     ) -> None:
         self.llm = llm
         self.ensemble = ensemble
         self.similarity = similarity
+        self.rewriters = rewriters or {}
+
+    async def _generate_candidate(
+        self,
+        *,
+        backend_name: str,
+        raw_text: str,
+        system_prompt: str,
+        user_prompt: str,
+        temperature: float,
+    ) -> str:
+        backend = self.rewriters.get(backend_name)
+        if backend is not None:
+            return await backend.rewrite(
+                text=raw_text,
+                system_prompt=system_prompt,
+                user_prompt=user_prompt,
+                temperature=temperature,
+            )
+        return await self.llm.complete(
+            system_prompt=system_prompt,
+            user_prompt=user_prompt,
+            temperature=temperature,
+        )
 
     async def humanize(self, req: HumanizeRequest) -> HumanizeResponse:
         before_report = self.ensemble.evaluate(
@@ -214,20 +251,31 @@ class HumanizerPipeline:
                     feedback=current_feedback,
                     attempt=step,
                 )
-            raw_candidate = await self.llm.complete(
-                system_prompt=SYSTEM_PROMPT,
-                user_prompt=user_prompt,
-                temperature=temp,
-            )
-            restored = locked.restore(raw_candidate)
-            sim = self.similarity.similarity(req.text, restored)
-            overlap, repeated_phrases = self.similarity.lexical_overlap(req.text, restored)
-            missing = locked.verify_preserved(restored, req.preserve_terms)
-            cand_report = self.ensemble.evaluate(
-                restored,
-                target_avg_pct=req.target_avg_pct,
-                target_max_pct=req.target_max_pct,
-            )
+            # Best-of-N candidate sampling per iteration
+            step_best: tuple[str, float, float, list[str], list[str], EnsembleReport] | None = None
+            for cand_idx in range(req.candidates):
+                cand_temp = min(1.30, temp + 0.06 * cand_idx)
+                raw_candidate = await self._generate_candidate(
+                    backend_name=req.rewriter,
+                    raw_text=current_text,
+                    system_prompt=SYSTEM_PROMPT,
+                    user_prompt=user_prompt,
+                    temperature=cand_temp,
+                )
+                restored_c = locked.restore(raw_candidate)
+                sim_c = self.similarity.similarity(req.text, restored_c)
+                overlap_c, repeated_c = self.similarity.lexical_overlap(req.text, restored_c)
+                missing_c = locked.verify_preserved(restored_c, req.preserve_terms)
+                report_c = self.ensemble.evaluate(
+                    restored_c,
+                    target_avg_pct=req.target_avg_pct,
+                    target_max_pct=req.target_max_pct,
+                )
+                if step_best is None or report_c.avg_ai_pct < step_best[5].avg_ai_pct:
+                    step_best = (restored_c, sim_c, overlap_c, repeated_c, missing_c, report_c)
+
+            assert step_best is not None
+            restored, sim, overlap, repeated_phrases, missing, cand_report = step_best
 
             meaning_ok = sim >= req.min_similarity and not missing
             divergence_ok = sim <= req.max_similarity and overlap <= req.max_lexical_overlap

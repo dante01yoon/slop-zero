@@ -21,6 +21,7 @@ from worker.core.pipeline import (
 )
 from worker.core.similarity import SimilarityGuard
 from worker.detectors.ensemble import DetectorEnsemble, EnsembleReport
+from worker.rewriters.registry import build_rewriters
 from worker.watchdog import IdleWatchdog
 
 logger = logging.getLogger(__name__)
@@ -55,7 +56,13 @@ def create_app(
         api_key=cfg.ollama_api_key,
         timeout_seconds=cfg.llm_timeout_seconds,
     )
-    pipeline = HumanizerPipeline(llm=llm_client, ensemble=det_ensemble, similarity=sim_guard)
+    rewriters = build_rewriters(cfg)
+    pipeline = HumanizerPipeline(
+        llm=llm_client,
+        ensemble=det_ensemble,
+        similarity=sim_guard,
+        rewriters=rewriters,
+    )
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
@@ -87,6 +94,7 @@ def create_app(
             "status": "ok",
             "model": cfg.ollama_model,
             "detectors": [d.name for d in det_ensemble.detectors],
+            "rewriters": list(rewriters.keys()),
         }
 
     @app.get("/v1/status", dependencies=[Depends(verify_auth)])

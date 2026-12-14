@@ -1,0 +1,69 @@
+{
+  "total_duration": 315.24,
+  "chapters": [
+    {
+      "id": "ch1",
+      "title": "01. The $30/Month Humanizer Tax",
+      "audio": "assets/audio/ch1.mp3",
+      "audio_duration": 35.85,
+      "start": 0.0,
+      "duration": 36.85
+    },
+    {
+      "id": "ch2",
+      "title": "02. What Actually Is AI Slop?",
+      "audio": "assets/audio/ch2.mp3",
+      "audio_duration": 40.96,
+      "start": 36.85,
+      "duration": 41.96
+    },
+    {
+      "id": "ch3",
+      "title": "03. Under the Hood: 4-Detector Ensemble",
+      "audio": "assets/audio/ch3.mp3",
+      "audio_duration": 39.83,
+      "start": 78.81,
+      "duration": 40.83
+    },
+    {
+      "id": "ch4",
+      "title": "04. 2-Stage Deconstruct -> Rebuild & Lowering Similarity",
+      "audio": "assets/audio/ch4.mp3",
+      "audio_duration": 38.47,
+      "start": 119.64,
+      "duration": 39.47
+    },
+    {
+      "id": "ch5",
+      "title": "05. Honest Benchmark: Open-Source vs Solvely",
+      "audio": "assets/audio/ch5.mp3",
+      "audio_duration": 48.08,
+      "start": 159.11,
+      "duration": 49.08
+    },
+    {
+      "id": "ch6",
+      "title": "06. One Shared Interface for Any Cloud + Rust Binary",
+      "audio": "assets/audio/ch6.mp3",
+      "audio_duration": 39.24,
+      "start": 208.19,
+      "duration": 40.24
+    },
+    {
+      "id": "ch7",
+      "title": "07. Real Cost Breakdown: How Much Do You Actually Pay?",
+      "audio": "assets/audio/ch7.mp3",
+      "audio_duration": 39.59,
+      "start": 248.43,
+      "duration": 40.59
+    },
+    {
+      "id": "ch8",
+      "title": "08. Try the Demo UI, Agent Skill & Get Started",
+      "audio": "assets/audio/ch8.mp3",
+      "audio_duration": 25.22,
+      "start": 289.02,
+      "duration": 26.22
+    }
+  ]
+}

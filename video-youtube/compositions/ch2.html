@@ -1,0 +1,59 @@
+<template>
+  <style>
+    #root {
+      position: relative; width: 1920px; height: 1080px;
+      background: radial-gradient(ellipse 75% 55% at 50% 0%, rgba(245,158,11,0.12), #090c10 70%);
+      padding: 96px 140px; display: flex; flex-direction: column; justify-content: space-between;
+      font-family: Inter, system-ui, sans-serif; color: #f8fafc;
+    }
+    .kicker { font-size: 28px; font-weight: 700; color: #fcd34d; letter-spacing: 0.06em; }
+    h1 { font-size: 64px; font-weight: 800; letter-spacing: -0.03em; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; }
+    .card {
+      background: rgba(17,22,29,0.92); border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 22px; padding: 34px; display: flex; flex-direction: column; gap: 14px;
+    }
+    .num { font-size: 28px; font-weight: 700; color: #f43f5e; font-family: "JetBrains Mono", monospace; }
+    .ctitle { font-size: 36px; font-weight: 700; color: #f8fafc; }
+    .cdesc { font-size: 28px; line-height: 1.45; color: #94a3b8; }
+    .chap-bar { display: flex; justify-content: space-between; font-size: 28px; color: #94a3b8; border-top: 1px solid rgba(255,255,255,0.1); padding-top: 20px; }
+  </style>
+  <div id="root" data-composition-id="ch2" data-start="0" data-duration="41.96" data-width="1920" data-height="1080">
+    <div>
+      <div class="kicker">CHAPTER 02 / 08 &bull; ANATOMY OF AI SLOP</div>
+      <h1>Why Detectors Catch Even "Clean" AI Prose</h1>
+    </div>
+    <div class="grid">
+      <div id="c2-1" class="card">
+        <div class="num">01 / SYMMETRICAL SKELETONS</div>
+        <div class="ctitle">Textbook Paragraph Cadence</div>
+        <div class="cdesc">"First, ... Second, ... Finally, ..." plus tidy generic wrap-up sentences.</div>
+      </div>
+      <div id="c2-2" class="card">
+        <div class="num">02 / TRICOLONS</div>
+        <div class="ctitle">Balanced 3-Item Lists</div>
+        <div class="cdesc">"Data quality, model performance, and customer experience" repeated every paragraph.</div>
+      </div>
+      <div id="c2-3" class="card">
+        <div class="num">03 / LOW BURSTINESS</div>
+        <div class="ctitle">Uniform Sentence Length</div>
+        <div class="cdesc">Humans mix crisp 5-word lines with 25-word thoughts. AI stays flat and rhythmic.</div>
+      </div>
+      <div id="c2-4" class="card">
+        <div class="num">04 / LOW PERPLEXITY</div>
+        <div class="ctitle">Top-Probability Token Curves</div>
+        <div class="cdesc">Synonym swapping leaves the exact same statistical fingerprint behind.</div>
+      </div>
+    </div>
+    <div class="chap-bar"><span>Why buzzword bans alone aren't enough</span><span>Next: 4-Detector Ensemble &rarr;</span></div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo("#c2-1", { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.7, ease: "power3.out" }, 10.0);
+    tl.fromTo("#c2-2", { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.7, ease: "power3.out" }, 17.5);
+    tl.fromTo("#c2-3", { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.7, ease: "power3.out" }, 24.0);
+    tl.fromTo("#c2-4", { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.7, ease: "power3.out" }, 32.0);
+    window.__timelines["ch2"] = tl;
+    tl.seek(0);
+  </script>
+</template>

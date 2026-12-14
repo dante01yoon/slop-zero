@@ -1,0 +1,46 @@
+<template>
+  <style>
+    #root {
+      position: relative; width: 1920px; height: 1080px;
+      background: radial-gradient(ellipse 75% 55% at 50% 0%, rgba(56,189,248,0.14), #090c10 70%);
+      padding: 86px 130px; display: flex; flex-direction: column; justify-content: space-between;
+      font-family: Inter, system-ui, sans-serif; color: #f8fafc;
+    }
+    .kicker { font-size: 28px; font-weight: 700; color: #7dd3fc; letter-spacing: 0.06em; }
+    h1 { font-size: 56px; font-weight: 800; letter-spacing: -0.03em; }
+    .row { display: flex; gap: 44px; align-items: center; }
+    .arch { width: 980px; border-radius: 20px; overflow: hidden; border: 1px solid rgba(56,189,248,0.3); }
+    .arch img { display: block; width: 100%; height: auto; }
+    .right { flex: 1; display: flex; flex-direction: column; gap: 22px; }
+    .card {
+      background: rgba(17,22,29,0.92); border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 18px; padding: 26px 30px; font-size: 28px; line-height: 1.45; color: #cbd5e1;
+    }
+    .card strong { color: #34d399; }
+    .chap-bar { display: flex; justify-content: space-between; font-size: 28px; color: #94a3b8; border-top: 1px solid rgba(255,255,255,0.1); padding-top: 18px; }
+  </style>
+  <div id="root" data-composition-id="ch6" data-start="0" data-duration="40.24" data-width="1920" data-height="1080">
+    <div>
+      <div class="kicker">CHAPTER 06 / 08 &bull; PROVIDER-AGNOSTIC SHARED INTERFACE</div>
+      <h1>One Interface for GCP, AWS, Railway &amp; Rust MCP</h1>
+    </div>
+    <div class="row">
+      <div id="c6-arch" class="arch"><img src="assets/architecture.jpg" alt="slop-zero Architecture" /></div>
+      <div class="right">
+        <div id="c6-1" class="card"><strong>ComputeProvider ABC:</strong> <code>describe()</code>, <code>start()</code>, <code>stop()</code> &mdash; switch clouds with 1 env var.</div>
+        <div id="c6-2" class="card"><strong>Same Contract Everywhere:</strong> Identical MCP tools, HTTP API &amp; UI Highlights on GCP, AWS, Railway, or Docker.</div>
+        <div id="c6-3" class="card"><strong>Rust Single Binary:</strong> Zero local Python/PyTorch. ~0 laptop RAM; wakes remote GPU only on demand.</div>
+      </div>
+    </div>
+    <div class="chap-bar"><span>Claude Code, Cursor, Antigravity &amp; HTTP ready</span><span>Next: Real Cost Breakdown &rarr;</span></div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo("#c6-arch", { opacity: 0.85, scale: 0.97 }, { opacity: 1, scale: 1, duration: 0.8, ease: "power3.out" }, 0.5);
+    tl.fromTo("#c6-1", { opacity: 0, x: 30 }, { opacity: 1, x: 0, duration: 0.65, ease: "power3.out" }, 7.0);
+    tl.fromTo("#c6-2", { opacity: 0, x: 30 }, { opacity: 1, x: 0, duration: 0.65, ease: "power3.out" }, 16.0);
+    tl.fromTo("#c6-3", { opacity: 0, x: 30 }, { opacity: 1, x: 0, duration: 0.65, ease: "power3.out" }, 26.0);
+    window.__timelines["ch6"] = tl;
+    tl.seek(0);
+  </script>
+</template>

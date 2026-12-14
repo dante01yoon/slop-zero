@@ -8,6 +8,7 @@ from worker.core.highlights import SlopSpan, find_slop_spans
 from worker.detectors.base import BaseDetector, DetectorResult
 from worker.detectors.fast_detectgpt import FastDetectGPTDetector
 from worker.detectors.hf_classifiers import DesklibDebertaDetector, RobertaAIDetector
+from worker.detectors.perplexity import PerplexityGateDetector
 from worker.detectors.slop_heuristics import WORD_RE, SlopHeuristicsDetector
 
 logger = logging.getLogger(__name__)
@@ -47,6 +48,7 @@ class DetectorEnsemble:
             "desklib_deberta": DesklibDebertaDetector(),
             "roberta_detector": RobertaAIDetector(),
             "fast_detectgpt": FastDetectGPTDetector(model_id=fast_detectgpt_model),
+            "perplexity_gate": PerplexityGateDetector(model_id=fast_detectgpt_model),
         }
         chosen: list[BaseDetector] = []
         for name in names:

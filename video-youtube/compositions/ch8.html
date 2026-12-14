@@ -1,0 +1,38 @@
+<template>
+  <style>
+    #root {
+      position: relative; width: 1920px; height: 1080px;
+      background: radial-gradient(ellipse 75% 60% at 50% 45%, rgba(16,185,129,0.16), #090c10 72%);
+      padding: 96px 150px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 36px;
+      font-family: Inter, system-ui, sans-serif; text-align: center; color: #f8fafc;
+    }
+    .logo { font-size: 112px; font-weight: 800; letter-spacing: -0.045em; }
+    .grad { background: linear-gradient(90deg, #38bdf8, #10b981); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .sub { font-size: 36px; color: #94a3b8; }
+    .cmds { display: flex; flex-direction: column; gap: 18px; width: 1080px; }
+    .cmd {
+      padding: 20px 36px; border-radius: 14px;
+      background: rgba(17,22,29,0.95); border: 1px solid rgba(56,189,248,0.38);
+      font-family: "JetBrains Mono", monospace; font-size: 30px; color: #7dd3fc;
+    }
+    .url { font-size: 34px; font-weight: 700; color: #6ee7b7; }
+  </style>
+  <div id="root" data-composition-id="ch8" data-start="0" data-duration="26.22" data-width="1920" data-height="1080">
+    <div id="c8-logo" class="logo">slop-<span class="grad">zero</span></div>
+    <div id="c8-sub" class="sub">MIT Open Source &bull; GCP / AWS / Railway / Rust MCP</div>
+    <div id="c8-cmds" class="cmds">
+      <div class="cmd">git clone https://github.com/dante01yoon/slop-zero</div>
+      <div class="cmd">npx skills add dante01yoon/slop-zero</div>
+    </div>
+    <div id="c8-url" class="url">github.com/dante01yoon/slop-zero</div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo("#c8-logo", { opacity: 0, scale: 0.92 }, { opacity: 1, scale: 1, duration: 0.7, ease: "power3.out" }, 0.5);
+    tl.fromTo("#c8-sub", { opacity: 0, y: 18 }, { opacity: 1, y: 0, duration: 0.6, ease: "power3.out" }, 2.5);
+    tl.fromTo("#c8-cmds", { opacity: 0, y: 18 }, { opacity: 1, y: 0, duration: 0.7, ease: "power3.out" }, 6.0);
+    tl.fromTo("#c8-url", { opacity: 0 }, { opacity: 1, duration: 0.6, ease: "power2.out" }, 14.0);
+    window.__timelines["ch8"] = tl;
+    tl.seek(0);
+  </script>
+</template>

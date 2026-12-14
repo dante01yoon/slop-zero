@@ -141,3 +141,43 @@ def test_deslop_plan_suggests_low_slop_replacements_and_structure() -> None:
     assert "seamless" in matched
     assert any("First / Second / Finally" in issue for issue in plan.structural_issues)
     assert any("em-dashes" in issue for issue in plan.structural_issues)
+
+
+async def test_pipeline_best_of_n_and_custom_rewriter_backend() -> None:
+    from worker.rewriters.base import BaseRewriter
+
+    class CustomRewriter(BaseRewriter):
+        name = "dipper"
+
+        def __init__(self) -> None:
+            self.calls = 0
+
+        async def rewrite(self, *, text: str, system_prompt: str, user_prompt: str, **kwargs) -> str:
+            self.calls += 1
+            if self.calls == 1:
+                return "In today's modern world, teams delve into caching."
+            return "Small teams inspect caching directly to fix slow queries fast."
+
+    custom = CustomRewriter()
+    ensemble = DetectorEnsemble([SlopHeuristicsDetector()])
+    sim = SimilarityGuard()
+    sim._fallback_mode = True
+    pipeline = HumanizerPipeline(
+        llm=FakeLLM([]),  # type: ignore[arg-type]
+        ensemble=ensemble,
+        similarity=sim,
+        rewriters={"dipper": custom},
+    )
+    resp = await pipeline.humanize(
+        HumanizeRequest(
+            text="In today's fast-paced digital world, teams delve into caching to bolster performance.",
+            rewriter="dipper",
+            candidates=2,
+            max_iterations=1,
+            min_similarity=0.1,
+            max_lexical_overlap=0.5,
+        )
+    )
+    assert custom.calls == 2
+    assert "inspect caching directly" in resp.text
+    assert resp.after.avg_ai_pct < resp.before.avg_ai_pct
