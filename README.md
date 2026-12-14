@@ -48,6 +48,20 @@ Every rewrite pass is also checked by a **Similarity & Divergence Guard** (`sent
 
 ---
 
+## Cloud-Agnostic Provider Architecture
+
+`slop-zero` ships a pluggable [`ComputeProvider`](proxy/providers/base.py) interface so you can host the worker wherever you prefer:
+
+| Provider | `COMPUTE_PROVIDER` | Deploy Template | Auto-Wake / Stop |
+| :--- | :---: | :--- | :--- |
+| **GCP Spot GPU (NVIDIA L4)** | `gcp` | `infra/terraform/` | Automatic via `gcloud` + systemd idle shutdown |
+| **AWS EC2 Spot GPU (L4 / A10G)** | `aws` | `infra/aws-terraform/` | Automatic via `aws ec2` + systemd idle shutdown |
+| **Railway / Render / Fly.io / RunPod / Self-Hosted** | `http` | `railway.toml` or `docker/docker-compose.yml` | Direct `WORKER_BASE_URL` (+ optional start/stop webhooks) |
+
+Want to add Modal, Azure, or Lambda Labs? Subclass `ComputeProvider` (`describe`, `start`, `stop`) in `proxy/providers/` (~40 lines) and register it in `proxy/client.py`.
+
+---
+
 ## Quickstart
 
 ### 1. Prerequisites
@@ -165,6 +179,32 @@ curl -X POST "http://<VM_IP>:8765/v1/humanize" \
 ```
 
 </details>
+
+---
+
+## UI/UX Highlight Metadata (As-Is Red Slop & To-Be Diff)
+
+Every `/v1/evaluate`, `/v1/humanize`, and `/v1/rewrite-segment` response includes exact character-offset metadata (`slop_spans` and `highlights`) so any web editor can render side-by-side **As-Is red slop highlights (with hover tooltips)** and **To-Be green replacement highlights** without client-side diffing:
+
+```json
+"highlights": {
+  "slop_spans_before": 4,
+  "slop_spans_after": 0,
+  "changed_ratio": 0.64,
+  "as_is_slop_spans": [
+    {
+      "start": 0, "end": 37,
+      "text": "In today's fast-paced digital world, ",
+      "kind": "phrase", "severity": "high",
+      "reason": "AI cliché phrase: in today's ... world",
+      "suggestion": "drop this filler opener completely and start with the concrete subject"
+    }
+  ],
+  "to_be_slop_spans": [],
+  "as_is_diff": [{ "op": "replace", "start": 0, "end": 37, "text": "..." }],
+  "to_be_diff": [{ "op": "replace", "start": 0, "end": 18, "text": "Engineering teams " }]
+}
+```
 
 ---
 

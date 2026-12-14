@@ -4,6 +4,7 @@ import logging
 
 from pydantic import BaseModel, Field
 
+from worker.core.highlights import SlopSpan, find_slop_spans
 from worker.detectors.base import BaseDetector, DetectorResult
 from worker.detectors.fast_detectgpt import FastDetectGPTDetector
 from worker.detectors.hf_classifiers import DesklibDebertaDetector, RobertaAIDetector
@@ -22,6 +23,10 @@ class EnsembleReport(BaseModel):
     short_text_warning: bool
     detectors: dict[str, DetectorResult] = Field(default_factory=dict)
     feedback: list[str] = Field(default_factory=list)
+    slop_spans: list[SlopSpan] = Field(
+        default_factory=list,
+        description="Exact character-offset spans flagged as AI slop for red UI highlighting",
+    )
 
 
 class DetectorEnsemble:
@@ -89,4 +94,5 @@ class DetectorEnsemble:
             short_text_warning=word_count < 100,
             detectors=results,
             feedback=deduped_feedback,
+            slop_spans=find_slop_spans(text),
         )

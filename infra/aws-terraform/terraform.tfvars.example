@@ -1,0 +1,11 @@
+aws_region            = "us-east-1"
+instance_name         = "slop-zero-gpu"
+instance_type         = "g6.xlarge"
+use_spot              = true
+root_volume_gb        = 80
+repo_url              = "https://github.com/dante01yoon/slop-zero.git"
+repo_branch           = "main"
+api_key               = "replace-with-a-strong-random-token"
+ollama_model          = "gemma3:12b"
+idle_shutdown_minutes = 10
+allowed_cidrs         = ["203.0.113.10/32"]

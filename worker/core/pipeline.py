@@ -5,6 +5,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from worker.core.deslop import build_deslop_plan
+from worker.core.highlights import UIHighlights, build_ui_highlights
 from worker.core.llm import LLMClient
 from worker.core.locking import lock_segments
 from worker.core.similarity import SimilarityGuard
@@ -106,6 +107,7 @@ class HumanizeResponse(BaseModel):
     missing_terms: list[str]
     before: EnsembleReport
     after: EnsembleReport
+    highlights: UIHighlights
 
 
 class RewriteSegmentRequest(BaseModel):
@@ -121,6 +123,7 @@ class RewriteSegmentResponse(BaseModel):
     semantic_similarity: float
     before: EnsembleReport
     after: EnsembleReport
+    highlights: UIHighlights
 
 
 class HumanizerPipeline:
@@ -153,6 +156,7 @@ class HumanizerPipeline:
                 missing_terms=[],
                 before=before_report,
                 after=before_report,
+                highlights=build_ui_highlights(req.text, req.text),
             )
 
         locked = lock_segments(req.text, req.preserve_terms)
@@ -280,6 +284,7 @@ class HumanizerPipeline:
             missing_terms=best_missing,
             before=before_report,
             after=best_report,
+            highlights=build_ui_highlights(req.text, best_text),
         )
 
     async def rewrite_segment(self, req: RewriteSegmentRequest) -> RewriteSegmentResponse:
@@ -302,6 +307,7 @@ class HumanizerPipeline:
             semantic_similarity=sim,
             before=before_report,
             after=after_report,
+            highlights=build_ui_highlights(req.segment, restored),
         )
 
     @staticmethod

@@ -4,7 +4,15 @@ import re
 
 from pydantic import BaseModel, Field
 
-from worker.detectors.slop_heuristics import WORD_RE, split_sentences
+WORD_RE = re.compile(r"[A-Za-z][A-Za-z'-]*")
+_SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9\"'(\[])")
+
+
+def _split_sentences(text: str) -> list[str]:
+    cleaned = re.sub(r"\s+", " ", text.strip())
+    if not cleaned:
+        return []
+    return [p.strip() for p in _SENTENCE_SPLIT_RE.split(cleaned) if p.strip()]
 
 # Concrete AI-slop -> low-slop plain-English replacement hints
 PHRASE_REPLACEMENTS: list[tuple[str, str, str]] = [
@@ -144,7 +152,7 @@ def build_deslop_plan(text: str) -> DeslopPlan:
             f"Found {em_dashes} em-dashes; break side-clauses into short standalone sentences or parentheses."
         )
 
-    sentences = split_sentences(text)
+    sentences = _split_sentences(text)
     long_runs = [s for s in sentences if len(WORD_RE.findall(s)) >= 28]
     if len(long_runs) >= 2:
         structural_issues.append(
