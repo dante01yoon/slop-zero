@@ -181,3 +181,86 @@ async def test_pipeline_best_of_n_and_custom_rewriter_backend() -> None:
     assert custom.calls == 2
     assert "inspect caching directly" in resp.text
     assert resp.after.avg_ai_pct < resp.before.avg_ai_pct
+
+
+def _pipeline(llm: FakeLLM) -> HumanizerPipeline:
+    sim = SimilarityGuard()
+    sim._fallback_mode = True
+    return HumanizerPipeline(
+        llm=llm, ensemble=DetectorEnsemble([SlopHeuristicsDetector()]), similarity=sim
+    )
+
+
+async def test_dropped_url_is_reported_and_fails() -> None:
+    url = "https://a.com/guide"
+    dropped = "Read the guide before deploys. Check logs carefully."
+    resp = await _pipeline(FakeLLM([dropped, dropped])).humanize(
+        HumanizeRequest(
+            text=f"In today's modern world, read {url} before you delve into deploys and check logs.",
+            min_similarity=0.1,
+            max_lexical_overlap=1.0,
+            max_iterations=2,
+        )
+    )
+    assert resp.passed is False
+    assert url in resp.text
+
+
+async def test_best_of_n_prefers_candidate_that_keeps_url() -> None:
+    url = "https://a.com/guide"
+    resp = await _pipeline(
+        FakeLLM(["Read the guide. Check logs.", "Read __LOCK_0__ first. Read the logs next."])
+    ).humanize(
+        HumanizeRequest(
+            text=f"In today's modern world, read {url} and delve into pivotal, seamless logs.",
+            min_similarity=0.1,
+            max_lexical_overlap=1.0,
+            candidates=2,
+            max_iterations=1,
+        )
+    )
+    assert resp.text == f"Read {url} first. Read the logs next."
+
+
+async def test_reordered_urls_keep_their_identity_across_iterations() -> None:
+    llm = FakeLLM(
+        [
+            "Report at __LOCK_1__ first, delve into seamless pivotal tapestry, then install from __LOCK_0__ now.",
+            "Report at __LOCK_1__ first, then install from __LOCK_0__ now.",
+        ]
+    )
+    resp = await _pipeline(llm).humanize(
+        HumanizeRequest(
+            text=(
+                "Install from https://a.com/install and delve into reports at https://b.com/bugs "
+                "to foster seamless pivotal work."
+            ),
+            min_similarity=0.05,
+            max_lexical_overlap=1.0,
+            max_iterations=2,
+        )
+    )
+    assert "Report at __LOCK_1__ first" in llm.prompts[1]
+    assert resp.text == "Report at https://b.com/bugs first, then install from https://a.com/install now."
+
+
+async def test_rewrite_worse_than_original_is_discarded() -> None:
+    clean = (
+        "Our deploy script broke twice on Friday because the staging database ran out of disk space. "
+        "I trimmed old logs and bumped the volume to 80 GB. Nothing fancy. Monday stayed quiet."
+    )
+    worse = clean.replace("Nothing fancy.", "It was a pivotal, seamless, holistic fix.")
+    resp = await _pipeline(FakeLLM([worse])).humanize(
+        HumanizeRequest(text=clean, max_iterations=1, max_lexical_overlap=0.99, max_similarity=0.98)
+    )
+    assert resp.text == clean
+    assert resp.after.avg_ai_pct == resp.before.avg_ai_pct
+
+
+async def test_rewrite_segment_reports_missing_url_and_terms() -> None:
+    resp = await _pipeline(FakeLLM(["Read the guide."])).rewrite_segment(
+        RewriteSegmentRequest(
+            segment="Delve into https://a.com/guide with FastAPI.", preserve_terms=["FastAPI"]
+        )
+    )
+    assert resp.missing_terms == ["FastAPI", "https://a.com/guide"]

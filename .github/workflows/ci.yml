@@ -30,6 +30,27 @@ jobs:
       - name: Pytest
         run: uv run pytest -v
 
+  rust-test:
+    name: Rust Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cargo test
+        run: cargo test --locked --manifest-path rust/Cargo.toml
+
+  docker-build:
+    name: Worker Docker Image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build image
+        run: docker build -f docker/Dockerfile.worker -t slop-zero-worker .
+
+      - name: Import worker inside the image
+        run: docker run --rm slop-zero-worker python -c "import worker.api"
+
   terraform-validate:
     name: Terraform Validate (${{ matrix.dir }})
     runs-on: ubuntu-latest

@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# The idle watchdog lives inside the worker container, so a failed build or crash-looping container
+# would leave the GPU VM billing forever. Power off after 60 min unless /health succeeds (step 6).
+shutdown -h +60
+
 APP_DIR="/opt/slop-zero"
 TRIGGER_DIR="/var/run/slop-zero"
 TRIGGER_FILE="$${TRIGGER_DIR}/shutdown.trigger"
@@ -65,3 +69,9 @@ for i in $(seq 1 30); do
   sleep 2
 done
 docker compose exec -T ollama ollama pull "${ollama_model}" || true
+
+# 6. Worker is healthy, so its own idle watchdog takes over: cancel the fail-safe power-off
+until curl -fsS -m 5 "http://127.0.0.1:${worker_port}/health" >/dev/null 2>&1; do
+  sleep 5
+done
+shutdown -c

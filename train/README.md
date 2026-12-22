@@ -2,7 +2,9 @@
 
 Prompting a frontier RLHF model alone can pass supervised classifiers (`desklib_deberta`, `roberta_detector`), but perplexity-based commercial detectors (ZeroGPT, Turnitin, Solvely) still detect the underlying RLHF token distribution.
 
-Fine-tuning a **7B–12B QLoRA + DPO adapter** on real human writing shifts the model's token probability distribution directly toward natural human prose — on **1× NVIDIA L4 Spot GPU in ~1.5 hours for ~$0.60**.
+Fine-tuning a **7B–12B QLoRA + DPO adapter** on real human writing is meant to shift the model's token probability distribution toward natural human prose — on **1× NVIDIA L4 Spot GPU in an estimated ~1.5 hours for ~$0.60**.
+
+> **Status: experimental.** These scripts have not been run end to end yet, and no adapter has been benchmarked.
 
 ![Humanizer QLoRA + DPO Fine-Tuning Pipeline](../assets/finetune-pipeline.jpg)
 

@@ -16,4 +16,16 @@ def test_lock_and_restore_code_and_urls() -> None:
     restored = locked.restore(locked.text)
     assert restored == text
     assert locked.verify_preserved(restored, ["FastAPI"]) == []
-    assert locked.verify_preserved("No framework here", ["FastAPI"]) == ["FastAPI"]
+    assert locked.verify_preserved(restored.replace("FastAPI", "it"), ["FastAPI"]) == ["FastAPI"]
+
+
+def test_dropped_url_detected_even_when_it_prefixes_another() -> None:
+    locked = lock_segments("See https://a.com and https://a.com/docs")
+    assert locked.verify_preserved("See https://a.com/docs", []) == ["https://a.com"]
+    assert locked.verify_preserved("https://a.com/docs, https://a.com", []) == []
+
+
+def test_restore_drops_placeholders_the_model_invented() -> None:
+    assert lock_segments("No links here.").restore("No links __LOCK_0__.") == "No links."
+    literal = "Docs mention __LOCK_9__ literally."
+    assert lock_segments(literal).restore(literal) == literal
