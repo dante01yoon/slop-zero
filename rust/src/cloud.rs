@@ -260,7 +260,7 @@ pub fn mcp_tools_schema() -> Value {
     json!([
         {
             "name": "evaluate_ai_slop",
-            "description": "Evaluate English text for AI slop across remote 4-detector ensemble (or instant local Rust heuristics if no remote cloud is configured).",
+            "description": "Evaluate English, Korean, Chinese, or Spanish text for AI slop across the remote detector ensemble (or instant local Rust heuristics if no remote cloud is configured).",
             "inputSchema": {
                 "type": "object",
                 "properties": { "text": { "type": "string" } },
@@ -269,11 +269,12 @@ pub fn mcp_tools_schema() -> Value {
         },
         {
             "name": "humanize_text",
-            "description": "Rewrite English text on your remote GCP/AWS/Railway worker with 2-stage restructuring, similarity controls, and As-Is/To-Be UI highlight metadata.",
+            "description": "Rewrite English, Korean, Chinese, or Spanish text on your remote GCP/AWS/Railway worker with 2-stage restructuring, similarity controls, and As-Is/To-Be UI highlight metadata.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "text": { "type": "string" },
+                    "lang": { "type": "string", "enum": ["auto", "en", "ko", "zh", "es"], "default": "auto" },
                     "mode": { "type": "string", "default": "natural" },
                     "intensity": { "type": "string", "default": "balanced" },
                     "restructure": { "type": "boolean", "default": false },

@@ -4,15 +4,9 @@ import re
 
 from pydantic import BaseModel, Field
 
+from worker.core.language import LOCALES, Lang, count_words, split_sentences
+
 WORD_RE = re.compile(r"[A-Za-z][A-Za-z'-]*")
-_SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9\"'(\[])")
-
-
-def _split_sentences(text: str) -> list[str]:
-    cleaned = re.sub(r"\s+", " ", text.strip())
-    if not cleaned:
-        return []
-    return [p.strip() for p in _SENTENCE_SPLIT_RE.split(cleaned) if p.strip()]
 
 # Concrete AI-slop -> low-slop plain-English replacement hints
 PHRASE_REPLACEMENTS: list[tuple[str, str, str]] = [
@@ -105,6 +99,14 @@ WORD_REPLACEMENTS: dict[str, str] = {
 ENUM_OPENER_RE = re.compile(r"^\s*(?:first|second|third|finally|lastly|moreover|furthermore)[,:]\s+", re.IGNORECASE)
 
 
+# Dashes are ordinary punctuation in Chinese (——) and Spanish (—inciso—)
+EM_DASH_LANGS = frozenset({"en", "ko"})
+
+
+def enum_opener_re(lang: Lang) -> re.Pattern[str]:
+    return ENUM_OPENER_RE if lang == "en" else LOCALES[lang].enum_opener
+
+
 class SlopSuggestion(BaseModel):
     kind: str  # phrase | word | structure
     matched: str
@@ -117,43 +119,50 @@ class DeslopPlan(BaseModel):
     prompt_instructions: list[str] = Field(default_factory=list)
 
 
-def build_deslop_plan(text: str) -> DeslopPlan:
+def build_deslop_plan(text: str, lang: Lang = "en") -> DeslopPlan:
     """Analyze text and produce concrete low-slop word & sentence-structure rewrite suggestions."""
     suggestions: list[SlopSuggestion] = []
     structural_issues: list[str] = []
     lower_text = text.lower()
 
-    # 1. Phrase-level replacements
-    for pattern, label, replacement in PHRASE_REPLACEMENTS:
-        if re.search(pattern, lower_text):
-            suggestions.append(SlopSuggestion(kind="phrase", matched=label, suggestion=replacement))
+    if lang == "en":
+        # 1. Phrase-level replacements
+        for pattern, label, replacement in PHRASE_REPLACEMENTS:
+            if re.search(pattern, lower_text):
+                suggestions.append(SlopSuggestion(kind="phrase", matched=label, suggestion=replacement))
 
-    # 2. Word-level replacements
-    seen_words: set[str] = set()
-    for token in WORD_RE.findall(lower_text):
-        if token in WORD_REPLACEMENTS and token not in seen_words:
-            seen_words.add(token)
-            suggestions.append(
-                SlopSuggestion(kind="word", matched=token, suggestion=f"use '{WORD_REPLACEMENTS[token]}'")
-            )
+        # 2. Word-level replacements
+        seen_words: set[str] = set()
+        for token in WORD_RE.findall(lower_text):
+            if token in WORD_REPLACEMENTS and token not in seen_words:
+                seen_words.add(token)
+                suggestions.append(
+                    SlopSuggestion(kind="word", matched=token, suggestion=f"use '{WORD_REPLACEMENTS[token]}'")
+                )
+    else:
+        for rule in LOCALES[lang].rules:
+            if match := rule.pattern.search(text):
+                suggestions.append(
+                    SlopSuggestion(kind=rule.kind, matched=match.group(0), suggestion=rule.hint)
+                )
 
     # 3. Structural diagnostics
     paragraphs = [p.strip() for p in text.splitlines() if p.strip()]
-    enum_paragraphs = [p for p in paragraphs if ENUM_OPENER_RE.match(p)]
+    enum_paragraphs = [p for p in paragraphs if enum_opener_re(lang).match(p)]
     if len(enum_paragraphs) >= 2:
         structural_issues.append(
-            "Symmetrical list-style paragraph openers detected (First / Second / Finally); "
+            "Symmetrical list-style paragraph openers detected (First / Second / Finally style); "
             "merge or reorder ideas and lead each paragraph with a concrete claim instead."
         )
 
     em_dashes = text.count("—") + text.count(" -- ")
-    if em_dashes >= 2:
+    if em_dashes >= 2 and lang in EM_DASH_LANGS:
         structural_issues.append(
             f"Found {em_dashes} em-dashes; break side-clauses into short standalone sentences or parentheses."
         )
 
-    sentences = _split_sentences(text)
-    long_runs = [s for s in sentences if len(WORD_RE.findall(s)) >= 28]
+    sentences = split_sentences(text, lang)
+    long_runs = [s for s in sentences if count_words(s, lang) >= 28]
     if len(long_runs) >= 2:
         structural_issues.append(
             f"Found {len(long_runs)} long sentences (28+ words); split at least half into crisp 8-14 word sentences."

@@ -4,6 +4,8 @@ import math
 import re
 from collections import Counter
 
+from worker.core.deslop import EM_DASH_LANGS
+from worker.core.language import LOCALES, Lang, count_words, split_sentences, words_of
 from worker.detectors.base import BaseDetector, DetectorResult
 
 # High-signal English AI slop single words (lowercase)
@@ -77,48 +79,46 @@ SLOP_PHRASES: list[tuple[str, float, str]] = [
     (r"\bstands out as\b", 2.0, "stands out as"),
 ]
 
-SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9\"'(\[])")
-WORD_RE = re.compile(r"[A-Za-z][A-Za-z'-]*")
-
-
-def split_sentences(text: str) -> list[str]:
-    cleaned = re.sub(r"\s+", " ", text.strip())
-    if not cleaned:
-        return []
-    parts = SENTENCE_SPLIT_RE.split(cleaned)
-    return [p.strip() for p in parts if p.strip()]
-
 
 class SlopHeuristicsDetector(BaseDetector):
-    """Fast, deterministic English AI-slop & stylometry detector."""
+    """Fast, deterministic AI-slop & stylometry detector."""
 
     name = "slop_heuristics"
+    languages = frozenset({"en", "ko", "zh", "es"})
 
-    def score(self, text: str, threshold_pct: float = 35.0) -> DetectorResult:
-        words = WORD_RE.findall(text)
-        word_count = max(len(words), 1)
-        lower_words = [w.lower() for w in words]
-        sentences = split_sentences(text)
+    def score(self, text: str, threshold_pct: float = 35.0, lang: Lang = "en") -> DetectorResult:
+        word_count = max(count_words(text, lang), 1)
+        sentences = split_sentences(text, lang)
         sent_count = max(len(sentences), 1)
 
         # 1. Slop lexicon density
         matched_words: list[str] = []
-        word_penalty = 0.0
-        for w in lower_words:
-            if w in SLOP_WORDS:
-                word_penalty += SLOP_WORDS[w]
-                if w not in matched_words:
-                    matched_words.append(w)
-
-        # 2. Slop phrase matches
         matched_phrases: list[str] = []
+        word_penalty = 0.0
         phrase_penalty = 0.0
-        lower_text = text.lower()
-        for pattern, weight, label in SLOP_PHRASES:
-            hits = re.findall(pattern, lower_text)
-            if hits:
-                phrase_penalty += weight * len(hits)
-                matched_phrases.append(f"{label} (x{len(hits)})")
+        if lang == "en":
+            for w in (w.lower() for w in words_of(text, lang)):
+                if w in SLOP_WORDS:
+                    word_penalty += SLOP_WORDS[w]
+                    if w not in matched_words:
+                        matched_words.append(w)
+
+            # 2. Slop phrase matches
+            lower_text = text.lower()
+            for pattern, weight, label in SLOP_PHRASES:
+                hits = re.findall(pattern, lower_text)
+                if hits:
+                    phrase_penalty += weight * len(hits)
+                    matched_phrases.append(f"{label} (x{len(hits)})")
+        else:
+            for rule in LOCALES[lang].rules:
+                count = len(rule.pattern.findall(text))
+                if count and rule.kind == "word":
+                    word_penalty += rule.weight * count
+                    matched_words.append(rule.label)
+                elif count:
+                    phrase_penalty += rule.weight * count
+                    matched_phrases.append(f"{rule.label} (x{count})")
 
         # Normalize lexicon+phrase density per 100 words
         slop_density = ((word_penalty + phrase_penalty) / word_count) * 100.0
@@ -127,10 +127,10 @@ class SlopHeuristicsDetector(BaseDetector):
         # 3. Em-dash / en-dash overuse (classic LLM tic)
         em_dashes = text.count("—") + text.count(" -- ")
         em_dash_per_100 = (em_dashes / word_count) * 100.0
-        em_dash_score = min(100.0, max(0.0, (em_dash_per_100 - 0.8) * 30.0))
+        em_dash_score = min(100.0, max(0.0, (em_dash_per_100 - 0.8) * 30.0)) if lang in EM_DASH_LANGS else 0.0
 
         # 4. Burstiness (sentence length coefficient of variation)
-        sent_lengths = [len(WORD_RE.findall(s)) for s in sentences]
+        sent_lengths = [count_words(s, lang) for s in sentences]
         if len(sent_lengths) >= 3:
             mean_len = sum(sent_lengths) / len(sent_lengths)
             variance = sum((x - mean_len) ** 2 for x in sent_lengths) / len(sent_lengths)
@@ -143,7 +143,7 @@ class SlopHeuristicsDetector(BaseDetector):
             burstiness_score = 20.0
 
         # 5. Repeated sentence openers
-        openers = [WORD_RE.findall(s)[0].lower() for s in sentences if WORD_RE.findall(s)]
+        openers = ["".join(tokens[: 2 if lang == "zh" else 1]).lower() for s in sentences if (tokens := words_of(s, lang))]
         opener_counts = Counter(openers)
         repeated_openers = sum(c - 1 for c in opener_counts.values() if c >= 2)
         opener_ratio = repeated_openers / sent_count

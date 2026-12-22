@@ -6,10 +6,12 @@ from mcp.server.fastmcp import FastMCP
 
 from proxy.client import WorkerProxyClient
 
+LangOption = Literal["auto", "en", "ko", "zh", "es"]
+
 mcp = FastMCP(
     "slop-zero",
     instructions=(
-        "On-demand GCP Spot GPU AI-slop evaluator & English humanizer. "
+        "On-demand GCP Spot GPU AI-slop evaluator & humanizer for English, Korean, Chinese, and Spanish. "
         "Calling evaluate_ai_slop or humanize_text automatically wakes the remote Spot GPU VM "
         "if it is stopped (taking ~60s on cold start, 1-3s when warm). "
         "Call stop_worker() when finished to stop billing immediately, or let it auto-shutdown after idle timeout."
@@ -25,12 +27,14 @@ async def evaluate_ai_slop(
     target_avg_pct: float = 25.0,
     target_max_pct: float = 35.0,
     auto_wake: bool = True,
+    lang: LangOption = "auto",
 ) -> dict[str, Any]:
-    """Evaluate English text across multiple independent AI detectors and return per-detector AI % and pass/fail."""
+    """Evaluate en/ko/zh/es text across multiple independent AI detectors and return per-detector AI % and pass/fail."""
     return await _client.post_json(
         "/v1/evaluate",
         {
             "text": text,
+            "lang": lang,
             "target_avg_pct": target_avg_pct,
             "target_max_pct": target_max_pct,
         },
@@ -54,10 +58,11 @@ async def humanize_text(
     max_similarity: float = 1.0,
     max_lexical_overlap: float = 0.20,
     auto_wake: bool = True,
+    lang: LangOption = "auto",
 ) -> dict[str, Any]:
-    """Rewrite English text to remove AI slop and reduce surface overlap while keeping core facts.
+    """Rewrite en/ko/zh/es text to remove AI slop and reduce surface overlap while keeping core facts.
 
-    Pick rewriter='high_entropy_llm' (default), 'dipper', 'lora' (user-trained QLoRA/DPO), or 'llm'.
+    Pick rewriter='high_entropy_llm' (default), 'dipper' (English only), 'lora' (user-trained QLoRA/DPO), or 'llm'.
     Set candidates=2..4 for Best-of-N perplexity/detector selection, and restructure=True for
     2-stage Deconstruct -> Rebuild.
     """
@@ -65,6 +70,7 @@ async def humanize_text(
         "/v1/humanize",
         {
             "text": text,
+            "lang": lang,
             "mode": mode,
             "intensity": intensity,
             "rewriter": rewriter,
@@ -83,9 +89,11 @@ async def humanize_text(
 
 
 @mcp.tool()
-async def suggest_deslop_edits(text: str, auto_wake: bool = True) -> dict[str, Any]:
+async def suggest_deslop_edits(
+    text: str, auto_wake: bool = True, lang: LangOption = "auto"
+) -> dict[str, Any]:
     """Return concrete low-slop word/phrase replacements and structural rewrite suggestions."""
-    return await _client.post_json("/v1/suggest-edits", {"text": text}, auto_wake=auto_wake)
+    return await _client.post_json("/v1/suggest-edits", {"text": text, "lang": lang}, auto_wake=auto_wake)
 
 
 @mcp.tool()
@@ -96,12 +104,14 @@ async def rewrite_segment(
     issues: list[str] | None = None,
     preserve_terms: list[str] | None = None,
     auto_wake: bool = True,
+    lang: LangOption = "auto",
 ) -> dict[str, Any]:
     """Rewrite a single flagged paragraph/segment with surrounding context and specific detector feedback."""
     return await _client.post_json(
         "/v1/rewrite-segment",
         {
             "segment": segment,
+            "lang": lang,
             "context": context,
             "mode": mode,
             "issues": issues or [],

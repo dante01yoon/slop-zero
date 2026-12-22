@@ -1,6 +1,89 @@
 use regex::Regex;
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use std::sync::LazyLock;
+
+const HAN: &str = r"\u{3400}-\u{4dbf}\u{4e00}-\u{9fff}";
+const ZH_CHARS_PER_WORD: f64 = 1.6;
+
+#[derive(Deserialize)]
+struct Rule {
+    kind: String,
+    pattern: String,
+    label: String,
+    hint: String,
+}
+
+#[derive(Deserialize)]
+struct Locale {
+    rules: Vec<Rule>,
+}
+
+// Same file the Python worker loads, so both engines flag the same ko/zh/es phrases
+static LOCALES: LazyLock<HashMap<String, Locale>> = LazyLock::new(|| {
+    serde_json::from_str(include_str!("../../worker/core/locales.json"))
+        .expect("valid locales.json")
+});
+
+// One token per Chinese character, one per word in every other script
+static TOKEN_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(&format!(r"[{HAN}]|[\p{{Alphabetic}}\p{{N}}&&[^{HAN}]]+")).unwrap()
+});
+
+const ES_WORDS: &[&str] = &[
+    "el", "la", "los", "las", "un", "una", "y", "del", "con", "por", "es", "está", "son", "más",
+    "pero", "muy", "lo", "su", "sus", "al", "como", "que", "se", "para", "nos", "este", "esta",
+    "fue", "hay",
+];
+const EN_WORDS: &[&str] = &[
+    "the", "and", "of", "to", "in", "is", "that", "it", "for", "on", "with", "as", "are", "was",
+    "be", "this", "we", "you", "at", "by", "from", "or", "have", "not", "our",
+];
+
+fn tokens(text: &str) -> Vec<String> {
+    let lower = text.to_lowercase();
+    TOKEN_RE
+        .find_iter(&lower)
+        .map(|m| m.as_str().to_string())
+        .collect()
+}
+
+/// Mirrors `detect_language` in worker/core/language.py.
+pub fn detect_language(text: &str) -> &'static str {
+    let skip = Regex::new(r"```[\s\S]*?```|`[^`\n]+`|https?://[!-~]+").unwrap();
+    let text = skip.replace_all(text, " ");
+    let share = |lo: char, hi: char| text.chars().filter(|c| (lo..=hi).contains(c)).count() as f64;
+    let letters = text.chars().filter(|c| c.is_alphabetic()).count() as f64;
+    if letters == 0.0 {
+        return "en";
+    }
+    if share('\u{ac00}', '\u{d7a3}') / letters >= 0.2 {
+        return "ko";
+    }
+    let han = share('\u{3400}', '\u{4dbf}') + share('\u{4e00}', '\u{9fff}');
+    if han / letters >= 0.2 && share('\u{3040}', '\u{30ff}') == 0.0 {
+        return "zh";
+    }
+    let words = tokens(&text);
+    let hits = |list: &[&str]| words.iter().filter(|w| list.contains(&w.as_str())).count();
+    let spanish = hits(ES_WORDS)
+        + text
+            .to_lowercase()
+            .chars()
+            .filter(|c| "ñ¿¡".contains(*c))
+            .count();
+    if spanish >= 2 && spanish > hits(EN_WORDS) {
+        "es"
+    } else {
+        "en"
+    }
+}
+
+/// Offsets are counted in characters, matching the Python worker, not in UTF-8 bytes.
+fn char_offsets(text: &str) -> impl Fn(usize) -> usize {
+    let starts: Vec<usize> = text.char_indices().map(|(i, _)| i).collect();
+    move |byte| starts.partition_point(|&s| s < byte)
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SlopSpan {
@@ -34,6 +117,7 @@ pub struct UIHighlights {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LocalAnalysis {
+    pub lang: String,
     pub word_count: usize,
     pub ai_slop_pct: f64,
     pub passed: bool,
@@ -108,6 +192,55 @@ const WORD_RULES: &[(&str, &str)] = &[
 ];
 
 pub fn find_slop_spans(text: &str) -> Vec<SlopSpan> {
+    let mut spans = match detect_language(text) {
+        "en" => english_spans(text),
+        lang => locale_spans(text, lang),
+    };
+    let to_char = char_offsets(text);
+    for span in &mut spans {
+        span.start = to_char(span.start);
+        span.end = to_char(span.end);
+    }
+    spans.sort_by_key(|s| (s.start, std::cmp::Reverse(s.end - s.start)));
+    spans
+}
+
+fn locale_spans(text: &str, lang: &str) -> Vec<SlopSpan> {
+    let mut spans: Vec<SlopSpan> = Vec::new();
+    // locales.json lists phrases before words, so a word inside a flagged phrase is skipped
+    for rule in &LOCALES[lang].rules {
+        let re = Regex::new(&format!("(?i){}", rule.pattern)).expect("valid locale pattern");
+        for m in re.find_iter(text) {
+            let is_phrase = rule.kind == "phrase";
+            if !is_phrase
+                && spans
+                    .iter()
+                    .any(|p| p.start <= m.start() && m.end() <= p.end)
+            {
+                continue;
+            }
+            spans.push(SlopSpan {
+                start: m.start(),
+                end: m.end(),
+                text: m.as_str().to_string(),
+                kind: rule.kind.clone(),
+                severity: if is_phrase { "high" } else { "medium" }.to_string(),
+                reason: if is_phrase {
+                    format!("AI cliché phrase: {}", rule.label)
+                } else {
+                    format!("AI-overused word: '{}'", m.as_str().to_lowercase())
+                },
+                suggestion: rule.hint.clone(),
+            });
+        }
+    }
+    if lang == "ko" {
+        push_em_dashes(text, &mut spans);
+    }
+    spans
+}
+
+fn english_spans(text: &str) -> Vec<SlopSpan> {
     let mut spans = Vec::new();
 
     for (pat, label, suggestion) in PHRASE_RULES {
@@ -146,6 +279,11 @@ pub fn find_slop_spans(text: &str) -> Vec<SlopSpan> {
         }
     }
 
+    push_em_dashes(text, &mut spans);
+    spans
+}
+
+fn push_em_dashes(text: &str, spans: &mut Vec<SlopSpan>) {
     let dash_re = Regex::new(r"—| -- ").unwrap();
     for m in dash_re.find_iter(text) {
         spans.push(SlopSpan {
@@ -158,36 +296,32 @@ pub fn find_slop_spans(text: &str) -> Vec<SlopSpan> {
             suggestion: "split into a short sentence or use commas/parentheses".to_string(),
         });
     }
-
-    spans.sort_by_key(|s| (s.start, std::cmp::Reverse(s.end - s.start)));
-    spans
 }
 
-pub fn lexical_overlap_3gram(as_is: &str, to_be: &str) -> f64 {
-    let tok_re = Regex::new(r"[a-z0-9]+").unwrap();
-    let a: Vec<String> = tok_re
-        .find_iter(&as_is.to_lowercase())
-        .map(|m| m.as_str().to_string())
-        .collect();
-    let b: Vec<String> = tok_re
-        .find_iter(&to_be.to_lowercase())
-        .map(|m| m.as_str().to_string())
-        .collect();
-    if a.len() < 3 || b.len() < 3 {
+/// Word 3-gram overlap, or character 5-gram overlap for Chinese.
+pub fn lexical_overlap(as_is: &str, to_be: &str) -> f64 {
+    let n = if detect_language(as_is) == "zh" { 5 } else { 3 };
+    let (a, b) = (tokens(as_is), tokens(to_be));
+    if a.len() < n || b.len() < n {
         return 0.0;
     }
-    let orig: HashSet<String> = a.windows(3).map(|w| w.join(" ")).collect();
-    let total = b.len() - 2;
-    let shared = b
-        .windows(3)
-        .filter(|w| orig.contains(&w.join(" ")))
-        .count();
+    let orig: HashSet<String> = a.windows(n).map(|w| w.join(" ")).collect();
+    let total = b.len() - n + 1;
+    let shared = b.windows(n).filter(|w| orig.contains(&w.join(" "))).count();
     ((shared as f64 / total as f64) * 10000.0).round() / 10000.0
 }
 
 pub fn analyze_local(text: &str) -> LocalAnalysis {
-    let word_re = Regex::new(r"[A-Za-z][A-Za-z'-]*").unwrap();
-    let word_count = word_re.find_iter(text).count().max(1);
+    let lang = detect_language(text);
+    let word_count = match lang {
+        "en" => Regex::new(r"[A-Za-z][A-Za-z'-]*")
+            .unwrap()
+            .find_iter(text)
+            .count(),
+        "zh" => (tokens(text).len() as f64 / ZH_CHARS_PER_WORD).round_ties_even() as usize,
+        _ => tokens(text).len(),
+    }
+    .max(1);
     let spans = find_slop_spans(text);
     let penalty: f64 = spans
         .iter()
@@ -196,6 +330,7 @@ pub fn analyze_local(text: &str) -> LocalAnalysis {
     let pct = ((penalty / word_count as f64) * 100.0 * 14.0).clamp(0.0, 100.0);
     let ai_slop_pct = (pct * 100.0).round() / 100.0;
     LocalAnalysis {
+        lang: lang.to_string(),
         word_count,
         ai_slop_pct,
         passed: ai_slop_pct < 35.0,
@@ -206,18 +341,11 @@ pub fn analyze_local(text: &str) -> LocalAnalysis {
 pub fn build_highlights(as_is: &str, to_be: &str) -> UIHighlights {
     let as_is_slop_spans = find_slop_spans(as_is);
     let to_be_slop_spans = find_slop_spans(to_be);
-    let tok_re = Regex::new(r"\S+|\s+").unwrap();
+    let tok_re = Regex::new(&format!(r"[{HAN}]|[\S&&[^{HAN}]]+|\s+")).unwrap();
+    let (as_is_char, to_be_char) = (char_offsets(as_is), char_offsets(to_be));
 
-    let orig_words: HashSet<String> = Regex::new(r"[a-z0-9]+")
-        .unwrap()
-        .find_iter(&as_is.to_lowercase())
-        .map(|m| m.as_str().to_string())
-        .collect();
-    let new_words: HashSet<String> = Regex::new(r"[a-z0-9]+")
-        .unwrap()
-        .find_iter(&to_be.to_lowercase())
-        .map(|m| m.as_str().to_string())
-        .collect();
+    let orig_words: HashSet<String> = tokens(as_is).into_iter().collect();
+    let new_words: HashSet<String> = tokens(to_be).into_iter().collect();
 
     let as_is_diff = tok_re
         .find_iter(as_is)
@@ -233,8 +361,8 @@ pub fn build_highlights(as_is: &str, to_be: &str) -> UIHighlights {
             };
             DiffSegment {
                 op: op.to_string(),
-                start: m.start(),
-                end: m.end(),
+                start: as_is_char(m.start()),
+                end: as_is_char(m.end()),
                 text: token.to_string(),
             }
         })
@@ -254,8 +382,8 @@ pub fn build_highlights(as_is: &str, to_be: &str) -> UIHighlights {
             };
             DiffSegment {
                 op: op.to_string(),
-                start: m.start(),
-                end: m.end(),
+                start: to_be_char(m.start()),
+                end: to_be_char(m.end()),
                 text: token.to_string(),
             }
         })
@@ -268,7 +396,7 @@ pub fn build_highlights(as_is: &str, to_be: &str) -> UIHighlights {
         to_be_slop_spans,
         as_is_diff,
         to_be_diff,
-        lexical_overlap: lexical_overlap_3gram(as_is, to_be),
+        lexical_overlap: lexical_overlap(as_is, to_be),
     }
 }
 
@@ -282,8 +410,52 @@ mod tests {
         let spans = find_slop_spans(s);
         assert!(spans.len() >= 3);
         for sp in &spans {
-            assert_eq!(&s[sp.start..sp.end], sp.text);
+            let by_char: String = s.chars().skip(sp.start).take(sp.end - sp.start).collect();
+            assert_eq!(by_char, sp.text);
         }
+    }
+
+    #[test]
+    fn flags_slop_in_each_language_with_char_offsets() {
+        for (lang, s, flagged) in [
+            (
+                "ko",
+                "급변하는 디지털 시대에 소통하는 것이 매우 중요합니다.",
+                "것이 매우 중요합니다",
+            ),
+            (
+                "zh",
+                "值得注意的是，缓存扮演着至关重要的角色。",
+                "扮演着至关重要的角色",
+            ),
+            (
+                "es",
+                "Cabe destacar que la caché juega un papel crucial.",
+                "juega un papel crucial",
+            ),
+        ] {
+            let analysis = analyze_local(s);
+            assert_eq!(analysis.lang, lang);
+            assert!(!analysis.passed);
+            assert!(
+                analysis.slop_spans.iter().any(|sp| sp.text == flagged),
+                "{lang}"
+            );
+            for sp in &analysis.slop_spans {
+                let by_char: String = s.chars().skip(sp.start).take(sp.end - sp.start).collect();
+                assert_eq!(by_char, sp.text);
+            }
+        }
+    }
+
+    #[test]
+    fn overlap_is_measured_outside_ascii() {
+        let ko = "배포 스크립트가 금요일에 두 번 멈췄다";
+        assert_eq!(lexical_overlap(ko, ko), 1.0);
+        assert_eq!(
+            lexical_overlap("部署脚本周五坏了两次", "部署脚本周五坏了两次"),
+            1.0
+        );
     }
 
     #[test]

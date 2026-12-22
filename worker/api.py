@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 from worker.config import WorkerSettings
 from worker.config import settings as default_settings
 from worker.core.deslop import DeslopPlan, build_deslop_plan
+from worker.core.language import LangOption, detect_language
 from worker.core.llm import LLMClient
 from worker.core.pipeline import (
     HumanizeRequest,
@@ -29,6 +30,7 @@ logger = logging.getLogger(__name__)
 
 class EvaluateRequest(BaseModel):
     text: str = Field(min_length=1)
+    lang: LangOption = "auto"
     target_avg_pct: float = Field(default=25.0, ge=0.0, le=100.0)
     target_max_pct: float = Field(default=35.0, ge=0.0, le=100.0)
 
@@ -47,9 +49,12 @@ def create_app(
     det_ensemble = ensemble or DetectorEnsemble.from_names(
         cfg.enabled_detector_list,
         fast_detectgpt_model=cfg.fast_detectgpt_model,
+        fast_detectgpt_multilingual_model=cfg.fast_detectgpt_multilingual_model,
         preload=False,
     )
-    sim_guard = similarity or SimilarityGuard(cfg.similarity_model)
+    sim_guard = similarity or SimilarityGuard(
+        cfg.similarity_model, cfg.similarity_multilingual_model
+    )
     llm_client = llm or LLMClient(
         base_url=cfg.ollama_base_url,
         model=cfg.ollama_model,
@@ -67,7 +72,8 @@ def create_app(
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
         if preload_models:
-            for det in det_ensemble.detectors:
+            # Models for other languages load on first use, so English-only workers never pay for them
+            for det in (d for d in det_ensemble.detectors if "en" in d.languages):
                 try:
                     det.load()
                 except Exception as exc:  # noqa: BLE001
@@ -117,6 +123,7 @@ def create_app(
                     req.text,
                     req.target_avg_pct,
                     req.target_max_pct,
+                    None if req.lang == "auto" else req.lang,
                 )
         finally:
             watchdog.end_request()
@@ -147,7 +154,9 @@ def create_app(
     async def suggest_edits(req: EvaluateRequest) -> DeslopPlan:
         watchdog.begin_request()
         try:
-            return build_deslop_plan(req.text)
+            return build_deslop_plan(
+                req.text, detect_language(req.text) if req.lang == "auto" else req.lang
+            )
         finally:
             watchdog.end_request()
 

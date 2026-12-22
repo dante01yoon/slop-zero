@@ -5,6 +5,8 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
+from worker.core.language import Lang
+
 
 class DetectorResult(BaseModel):
     name: str
@@ -16,10 +18,11 @@ class DetectorResult(BaseModel):
 
 class BaseDetector(ABC):
     name: str
+    languages: frozenset[Lang] = frozenset({"en"})
 
     def load(self) -> None:
         """Optional lazy/eager model initialization."""
 
     @abstractmethod
-    def score(self, text: str, threshold_pct: float = 35.0) -> DetectorResult:
+    def score(self, text: str, threshold_pct: float = 35.0, lang: Lang = "en") -> DetectorResult:
         """Evaluate text and return a DetectorResult with 0..100 ai_pct."""

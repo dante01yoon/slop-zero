@@ -1,0 +1,71 @@
+{
+  "ko": {
+    "name": "Korean",
+    "style": "Keep the source's sentence-ending register (합쇼체, 해요체, or 해라체) consistent. Avoid translationese: double passives, stacked ~의 noun chains, needless ~것이다 endings, and a comma after every connective.",
+    "enum_opener": "^\\s*(?:첫째|둘째|셋째|넷째|첫 번째로|두 번째로|세 번째로|마지막으로)[,:]?\\s+",
+    "rules": [
+      {"kind": "phrase", "weight": 4.0, "pattern": "(?:급변하는|빠르게 변화하는|급속도로 발전하는)\\s+(?:현대|디지털|시대|사회|세상|환경)", "label": "급변하는 시대", "hint": "drop this filler opener and start with the concrete subject"},
+      {"kind": "phrase", "weight": 3.0, "pattern": "것이\\s+(?:매우\\s+|무엇보다\\s+|가장\\s+)?중요(?:합니다|하다|할 것)", "label": "~하는 것이 중요합니다", "hint": "state the action or the consequence directly"},
+      {"kind": "phrase", "weight": 3.0, "pattern": "(?:중요한|핵심적인|결정적인|중추적인|필수적인)\\s+역할을\\s+(?:합니다|한다|하며|하고|수행)", "label": "핵심적인 역할을 합니다", "hint": "say what it actually does"},
+      {"kind": "phrase", "weight": 3.5, "pattern": "(?:주목할|주목해야 할|눈여겨볼)\\s+(?:만한\\s+)?(?:점은|필요가)", "label": "주목할 점은", "hint": "delete the hedge and state the fact"},
+      {"kind": "phrase", "weight": 3.0, "pattern": "잠재력을\\s+(?:최대한|극대화|발휘)", "label": "잠재력을 극대화", "hint": "name the concrete result"},
+      {"kind": "phrase", "weight": 3.0, "pattern": "새로운\\s+(?:지평|패러다임)을", "label": "새로운 지평을 열다", "hint": "say what changed"},
+      {"kind": "phrase", "weight": 2.5, "pattern": "(?:향상|증진|발전|활성화)[을를]\\s+(?:도모|촉진)", "label": "~의 향상을 도모", "hint": "use a verb: 높이다, 늘리다, 키우다"},
+      {"kind": "phrase", "weight": 2.0, "pattern": "뿐만\\s*아니라", "label": "~뿐만 아니라", "hint": "split into two sentences or use ~고"},
+      {"kind": "phrase", "weight": 2.0, "pattern": "다양한\\s+(?:측면|관점|방면)에서", "label": "다양한 측면에서", "hint": "name the aspects"},
+      {"kind": "phrase", "weight": 2.0, "pattern": "되어(?:집니다|진다|졌|지고)", "label": "~되어집니다 (double passive)", "hint": "use the active voice or a single passive"},
+      {"kind": "phrase", "weight": 2.5, "pattern": "결론적으로|요약하자면|종합해\\s*보면|종합하면", "label": "결론적으로 / 요약하자면", "hint": "drop the sign-off and end on a concrete point"},
+      {"kind": "word", "weight": 2.0, "pattern": "다각도로|다각적(?:인|으로)", "label": "다각도로", "hint": "say which angles"},
+      {"kind": "word", "weight": 1.5, "pattern": "혁신적(?:인|으로)", "label": "혁신적인", "hint": "describe what is new"},
+      {"kind": "word", "weight": 1.5, "pattern": "궁극적으로", "label": "궁극적으로", "hint": "usually removable"},
+      {"kind": "word", "weight": 1.5, "pattern": "원활(?:한|하게|히)", "label": "원활한", "hint": "use a concrete word: 빠른, 끊김 없는"},
+      {"kind": "word", "weight": 1.2, "pattern": "더\\s*나아가|나아가", "label": "나아가", "hint": "start the sentence with its subject"}
+    ]
+  },
+  "zh": {
+    "name": "Chinese",
+    "style": "Keep the source script (Simplified or Traditional). Avoid stacked four-character idioms, parallel 排比 clauses, and slogan-like endings.",
+    "enum_opener": "^\\s*(?:首先|其次|再次|再者|最后|最後|第一|第二|第三)[,，、:：]\\s*",
+    "rules": [
+      {"kind": "phrase", "weight": 4.0, "pattern": "在(?:当今|當今|如今)[^，。,]{0,12}(?:时代|時代|社会|社會|世界|背景下)", "label": "在当今…时代", "hint": "drop this filler opener and start with the concrete subject"},
+      {"kind": "phrase", "weight": 3.5, "pattern": "值得(?:注意|一提|关注|關注)的是", "label": "值得注意的是", "hint": "delete the hedge and state the fact"},
+      {"kind": "phrase", "weight": 3.5, "pattern": "扮演(?:着|著|了)?[^，。,]{0,8}角色", "label": "扮演着重要角色", "hint": "say what it actually does"},
+      {"kind": "phrase", "weight": 3.0, "pattern": "(?:起到|起着|起著|发挥着|發揮著|发挥了)[^，。,]{0,6}作用", "label": "发挥着重要作用", "hint": "say what it actually does"},
+      {"kind": "phrase", "weight": 3.0, "pattern": "总而言之|總而言之|综上所述|綜上所述|总的来说|總的來說", "label": "总而言之 / 综上所述", "hint": "drop the sign-off and end on a concrete point"},
+      {"kind": "phrase", "weight": 3.0, "pattern": "毋庸置疑|不可否认|不可否認|众所周知|眾所周知", "label": "毋庸置疑 / 众所周知", "hint": "delete it or give the evidence"},
+      {"kind": "phrase", "weight": 3.0, "pattern": "[开開][启啟][^，。,]{0,8}(?:篇章|时代|時代)", "label": "开启…新篇章", "hint": "say what changed"},
+      {"kind": "phrase", "weight": 3.0, "pattern": "(?:释放|釋放|激发|激發|挖掘)[^，。,]{0,8}(?:潜力|潛力|潜能|潛能)", "label": "释放潜力", "hint": "name the concrete result"},
+      {"kind": "phrase", "weight": 2.5, "pattern": "奠定[^，。,]{0,8}基[础礎]", "label": "奠定坚实基础", "hint": "say what it makes possible"},
+      {"kind": "word", "weight": 2.5, "pattern": "至关重要|至關重要", "label": "至关重要", "hint": "explain why it matters, or use 重要"},
+      {"kind": "word", "weight": 2.5, "pattern": "赋能|賦能", "label": "赋能", "hint": "use 帮助 or name the action"},
+      {"kind": "word", "weight": 2.0, "pattern": "多[维維]度|全方位", "label": "多维度 / 全方位", "hint": "name the dimensions"},
+      {"kind": "word", "weight": 2.0, "pattern": "日新月异|日新月異|蓬勃[发發]展", "label": "日新月异 / 蓬勃发展", "hint": "give a figure or an example"},
+      {"kind": "word", "weight": 1.5, "pattern": "此外|与此同时|與此同時", "label": "此外 / 与此同时", "hint": "drop the connective or use 也, 还"},
+      {"kind": "word", "weight": 1.5, "pattern": "无缝|無縫", "label": "无缝", "hint": "describe the actual behaviour"}
+    ]
+  },
+  "es": {
+    "name": "Spanish",
+    "style": "Keep the source's form of address (tú, usted, or vos) and regional vocabulary. Avoid gerund chains, noun-heavy phrasing, and English-style title capitalization.",
+    "enum_opener": "^\\s*(?:en primer lugar|en segundo lugar|en tercer lugar|por último|finalmente|primero|segundo)[,:]\\s+",
+    "rules": [
+      {"kind": "phrase", "weight": 4.0, "pattern": "\\ben (?:el mundo|la era|la sociedad)(?: \\w+)? (?:actual|digital|moderna|moderno|de hoy)\\b", "label": "en el mundo actual", "hint": "drop this filler opener and start with the concrete subject"},
+      {"kind": "phrase", "weight": 3.5, "pattern": "\\b(?:cabe (?:destacar|señalar|mencionar|resaltar)|vale la pena (?:destacar|mencionar|señalar)) que\\b", "label": "cabe destacar que", "hint": "delete the hedge and state the fact"},
+      {"kind": "phrase", "weight": 3.5, "pattern": "\\bes (?:importante|fundamental|esencial|crucial) (?:señalar|destacar|tener en cuenta|recordar|mencionar) que\\b", "label": "es importante señalar que", "hint": "delete the hedge and state the fact"},
+      {"kind": "phrase", "weight": 3.0, "pattern": "\\b(?:juega|juegan|desempeña|desempeñan|jugando|desempeñando) un (?:papel|rol) (?:\\w+ )?(?:crucial|fundamental|clave|importante|vital|esencial)\\b", "label": "juega un papel crucial", "hint": "say what it actually does"},
+      {"kind": "phrase", "weight": 2.5, "pattern": "\\ben (?:conclusión|resumen|definitiva)\\b", "label": "en conclusión / en resumen", "hint": "drop the sign-off and end on a concrete point"},
+      {"kind": "phrase", "weight": 2.0, "pattern": "\\bno (?:solo|sólo|solamente)\\b.{3,80}\\bsino (?:también|que)\\b", "label": "no solo … sino también", "hint": "split into two direct clauses"},
+      {"kind": "phrase", "weight": 2.5, "pattern": "\\bsin lugar a dudas\\b|\\bsin duda alguna\\b", "label": "sin lugar a dudas", "hint": "delete it or give the evidence"},
+      {"kind": "phrase", "weight": 3.0, "pattern": "\\b(?:aprovechar|liberar|desbloquear|alcanzar) (?:todo )?(?:el|su|tu) (?:máximo |pleno )?potencial\\b", "label": "desbloquear el potencial", "hint": "name the concrete result"},
+      {"kind": "phrase", "weight": 3.0, "pattern": "\\bun (?:testimonio|claro ejemplo|fiel reflejo) de\\b", "label": "un testimonio de", "hint": "use muestra or prueba as a verb"},
+      {"kind": "phrase", "weight": 2.5, "pattern": "\\b(?:abre|abren|abriendo|allana|allanando) (?:el camino|la puerta|las puertas) (?:a|para|hacia)\\b", "label": "allanando el camino para", "hint": "say what becomes possible"},
+      {"kind": "phrase", "weight": 2.5, "pattern": "\\ben constante (?:evolución|cambio|crecimiento)\\b", "label": "en constante evolución", "hint": "say what changed and when"},
+      {"kind": "word", "weight": 1.8, "pattern": "\\b(?:innovador|innovadora|innovadores|innovadoras|transformador|transformadora)\\b", "label": "innovador", "hint": "describe what is new"},
+      {"kind": "word", "weight": 2.0, "pattern": "\\b(?:holístico|holística|multifacético|multifacética)\\b", "label": "holístico / multifacético", "hint": "use completo or name the parts"},
+      {"kind": "word", "weight": 2.0, "pattern": "\\bsin fisuras\\b|\\bde manera fluida\\b", "label": "sin fisuras", "hint": "describe the actual behaviour"},
+      {"kind": "word", "weight": 1.5, "pattern": "\\b(?:potenciar|fomentar|optimizar|impulsar)\\b", "label": "potenciar / fomentar", "hint": "use a plain verb: mejorar, ayudar, animar"},
+      {"kind": "word", "weight": 1.3, "pattern": "\\b(?:asimismo|por consiguiente|en consecuencia)\\b", "label": "asimismo / por consiguiente", "hint": "use también, así que, or nothing"},
+      {"kind": "word", "weight": 1.2, "pattern": "\\bcrucial(?:es)?\\b", "label": "crucial", "hint": "use importante or explain why"}
+    ]
+  }
+}

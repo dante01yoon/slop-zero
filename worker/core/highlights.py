@@ -6,7 +6,14 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from worker.core.deslop import ENUM_OPENER_RE, PHRASE_REPLACEMENTS, WORD_RE, WORD_REPLACEMENTS
+from worker.core.deslop import (
+    EM_DASH_LANGS,
+    PHRASE_REPLACEMENTS,
+    WORD_RE,
+    WORD_REPLACEMENTS,
+    enum_opener_re,
+)
+from worker.core.language import HAN, LOCALES, Lang
 
 SpanKind = Literal["phrase", "word", "em_dash", "enum_opener"]
 Severity = Literal["high", "medium"]
@@ -46,12 +53,17 @@ class UIHighlights(BaseModel):
     changed_ratio: float = 0.0
 
 
-def find_slop_spans(text: str) -> list[SlopSpan]:
+def find_slop_spans(text: str, lang: Lang = "en") -> list[SlopSpan]:
     """Locate exact [start, end] character spans of AI-slop phrases, words, em-dashes, and enum openers."""
     spans: list[SlopSpan] = []
 
     # 1. Phrase-level matches (highest priority)
-    for pattern, label, suggestion in PHRASE_REPLACEMENTS:
+    phrases = (
+        PHRASE_REPLACEMENTS
+        if lang == "en"
+        else [(r.pattern.pattern, r.label, r.hint) for r in LOCALES[lang].rules if r.kind == "phrase"]
+    )
+    for pattern, label, suggestion in phrases:
         for match in re.finditer(pattern, text, flags=re.IGNORECASE):
             spans.append(
                 SlopSpan(
@@ -66,26 +78,37 @@ def find_slop_spans(text: str) -> list[SlopSpan]:
             )
 
     # 2. Word-level matches (skip words already covered by a phrase span)
-    for match in WORD_RE.finditer(text):
-        word_lower = match.group(0).lower()
-        if word_lower in WORD_REPLACEMENTS:
-            s, e = match.start(), match.end()
-            if any(p.start <= s and e <= p.end for p in spans):
-                continue
-            spans.append(
-                SlopSpan(
-                    start=s,
-                    end=e,
-                    text=match.group(0),
-                    kind="word",
-                    severity="medium",
-                    reason=f"AI-overused word: '{word_lower}'",
-                    suggestion=f"use '{WORD_REPLACEMENTS[word_lower]}'",
-                )
+    if lang == "en":
+        word_hits = [
+            (match, f"use '{WORD_REPLACEMENTS[match.group(0).lower()]}'")
+            for match in WORD_RE.finditer(text)
+            if match.group(0).lower() in WORD_REPLACEMENTS
+        ]
+    else:
+        word_hits = [
+            (match, rule.hint)
+            for rule in LOCALES[lang].rules
+            if rule.kind == "word"
+            for match in rule.pattern.finditer(text)
+        ]
+    for match, suggestion in word_hits:
+        s, e = match.start(), match.end()
+        if any(p.start <= s and e <= p.end for p in spans):
+            continue
+        spans.append(
+            SlopSpan(
+                start=s,
+                end=e,
+                text=match.group(0),
+                kind="word",
+                severity="medium",
+                reason=f"AI-overused word: '{match.group(0).lower()}'",
+                suggestion=suggestion,
             )
+        )
 
     # 3. Em-dash spans
-    for match in re.finditer(r"—| -- ", text):
+    for match in re.finditer(r"—| -- ", text) if lang in EM_DASH_LANGS else ():
         spans.append(
             SlopSpan(
                 start=match.start(),
@@ -99,9 +122,10 @@ def find_slop_spans(text: str) -> list[SlopSpan]:
         )
 
     # 4. Textbook enumeration paragraph openers (First, / Second, / Finally,)
+    enum_opener = enum_opener_re(lang)
     offset = 0
     for line in text.splitlines(keepends=True):
-        m = ENUM_OPENER_RE.match(line)
+        m = enum_opener.match(line)
         if m:
             spans.append(
                 SlopSpan(
@@ -120,7 +144,8 @@ def find_slop_spans(text: str) -> list[SlopSpan]:
     return spans
 
 
-_TOKEN_CHUNK_RE = re.compile(r"\S+|\s+")
+# Chinese has no spaces, so it is diffed per character
+_TOKEN_CHUNK_RE = re.compile(rf"[{HAN}]|[^\s{HAN}]+|\s+")
 
 
 def compute_diff_segments(as_is: str, to_be: str) -> tuple[list[DiffSegment], list[DiffSegment], float]:
@@ -151,10 +176,10 @@ def compute_diff_segments(as_is: str, to_be: str) -> tuple[list[DiffSegment], li
     return as_is_segs, to_be_segs, changed_ratio
 
 
-def build_ui_highlights(as_is: str, to_be: str) -> UIHighlights:
+def build_ui_highlights(as_is: str, to_be: str, lang: Lang = "en") -> UIHighlights:
     """Build complete UI/UX highlight payload for As-Is and To-Be side-by-side rendering."""
-    as_is_spans = find_slop_spans(as_is)
-    to_be_spans = find_slop_spans(to_be)
+    as_is_spans = find_slop_spans(as_is, lang)
+    to_be_spans = find_slop_spans(to_be, lang)
     as_is_diff, to_be_diff, changed_ratio = compute_diff_segments(as_is, to_be)
     return UIHighlights(
         as_is_slop_spans=as_is_spans,
