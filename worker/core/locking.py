@@ -5,6 +5,7 @@ from dataclasses import dataclass
 
 FENCED_CODE_RE = re.compile(r"```[\s\S]*?```")
 INLINE_CODE_RE = re.compile(r"`[^`\n]+`")
+PLACEHOLDER_RE = re.compile(r"\s*(__LOCK_\d+__)")
 # Korean and Chinese text often follows a URL without a space
 URL_RE = re.compile(r"https?://[^\s)\]>\"'\u3000-\u9fff\uac00-\ud7a3\uff00-\uffef]+")
 
@@ -19,7 +20,8 @@ class LockedText:
         # Restore in reverse insertion order to handle nested replacements safely
         for placeholder, original in reversed(list(self.tokens.items())):
             result = result.replace(placeholder, original)
-        return result
+        # LLMs sometimes invent placeholders because the system prompt mentions them
+        return PLACEHOLDER_RE.sub(lambda m: m[0] if m[1] in self.text else "", result)
 
     def verify_preserved(self, rewritten: str, preserve_terms: list[str]) -> list[str]:
         missing: list[str] = []
@@ -27,6 +29,11 @@ class LockedText:
         for term in preserve_terms:
             if term and term.lower() not in lower_rewritten:
                 missing.append(term)
+        # Counted against the source so "https://a.com" is not satisfied by "https://a.com/docs"
+        source = self.restore(self.text)
+        for original in dict.fromkeys(self.tokens.values()):
+            if rewritten.count(original) < source.count(original):
+                missing.append(original)
         return missing
 
 

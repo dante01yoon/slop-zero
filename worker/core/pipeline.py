@@ -167,6 +167,7 @@ class RewriteSegmentRequest(BaseModel):
 class RewriteSegmentResponse(BaseModel):
     text: str
     semantic_similarity: float
+    missing_terms: list[str]
     before: EnsembleReport
     after: EnsembleReport
     highlights: UIHighlights
@@ -289,7 +290,7 @@ class HumanizerPipeline:
                     attempt=step,
                 )
             # Best-of-N candidate sampling per iteration
-            step_best: tuple[str, float, float, list[str], list[str], EnsembleReport] | None = None
+            step_best: tuple[str, str, float, float, list[str], list[str], EnsembleReport] | None = None
             for cand_idx in range(req.candidates):
                 cand_temp = min(1.30, temp + 0.06 * cand_idx)
                 raw_candidate = await self._generate_candidate(
@@ -309,11 +310,14 @@ class HumanizerPipeline:
                     target_max_pct=req.target_max_pct,
                     lang=lang,
                 )
-                if step_best is None or report_c.avg_ai_pct < step_best[5].avg_ai_pct:
-                    step_best = (restored_c, sim_c, overlap_c, repeated_c, missing_c, report_c)
+                if step_best is None or (bool(missing_c), report_c.avg_ai_pct) < (
+                    bool(step_best[5]),
+                    step_best[6].avg_ai_pct,
+                ):
+                    step_best = (raw_candidate, restored_c, sim_c, overlap_c, repeated_c, missing_c, report_c)
 
             assert step_best is not None
-            restored, sim, overlap, repeated_phrases, missing, cand_report = step_best
+            raw, restored, sim, overlap, repeated_phrases, missing, cand_report = step_best
 
             # A translated rewrite still scores high on the multilingual similarity model
             translated = lang != "en" and detect_language(restored) != lang
@@ -327,7 +331,8 @@ class HumanizerPipeline:
                 or (in_band == best_in_band and cand_report.avg_ai_pct < best_report.avg_ai_pct)
                 or (best_text == req.text and meaning_ok)
             )
-            if meaning_ok and is_better:
+            improves_original = cand_report.passed or cand_report.avg_ai_pct < before_report.avg_ai_pct
+            if meaning_ok and improves_original and is_better:
                 best_text = restored
                 best_report = cand_report
                 best_sim = sim
@@ -360,9 +365,12 @@ class HumanizerPipeline:
                         f"Surface 3-gram overlap is too high ({overlap:.2f} > {req.max_lexical_overlap:.2f}); "
                         f"replace phrasing from scratch instead of swapping synonyms.{phrase_hint}"
                     )
-                current_text = lock_segments(restored, req.preserve_terms).text
+                # Keep the original placeholder numbering; re-locking would renumber reordered URLs
+                current_text = locked.text if missing else raw
             if missing:
-                next_feedback.append(f"You MUST include these exact terms: {', '.join(missing)}")
+                placeholders = {original: token for token, original in locked.tokens.items()}
+                required = ", ".join(placeholders.get(term, term) for term in missing)
+                next_feedback.append(f"You MUST include these exact terms: {required}")
             current_feedback = next_feedback
 
         return HumanizeResponse(
@@ -398,6 +406,7 @@ class HumanizerPipeline:
         return RewriteSegmentResponse(
             text=restored,
             semantic_similarity=sim,
+            missing_terms=locked.verify_preserved(restored, req.preserve_terms),
             before=before_report,
             after=after_report,
             highlights=build_ui_highlights(req.segment, restored, lang),

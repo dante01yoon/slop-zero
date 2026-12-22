@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <strong>Zero local compute. Zero idle GPU billing. Multi-detector verified.</strong><br />
+  <strong>Zero local compute. Zero idle GPU billing. Multi-detector scored.</strong><br />
   An open-source, headless English AI-slop evaluator &amp; humanizer built for AI agents (MCP) and backend services (HTTP API), powered by an auto-waking, auto-sleeping GCP Spot NVIDIA L4 VM.
 </p>
 
@@ -21,7 +21,7 @@
 | Real AI Detector Catch (`99.8% AI`) | As-Is Red Slop &amp; To-Be Green Diff |
 | :---: | :---: |
 | ![Hook](assets/preview-1-hook.jpg) | ![Highlights](assets/preview-2-highlights.jpg) |
-| **4-Detector Benchmark &amp; ~$0.01/run** | **One-Command Skill &amp; Open-Source CLI** |
+| **One 278-word post, detector-guided rewrite** ([full benchmark](#offline-multi-detector-benchmark)) | **One-Command Skill &amp; Open-Source CLI** |
 | ![Benchmark](assets/preview-3-benchmark.jpg) | ![CTA](assets/preview-4-cta.jpg) |
 
 > Open [`web/index.html`](web/index.html) locally in any browser to try the interactive 21st.dev-style As-Is / To-Be highlight viewer, or watch the promo clip at [`assets/slop-zero-promo.mp4`](assets/slop-zero-promo.mp4).
@@ -56,7 +56,7 @@ Most rewriting tools either burn your laptop's RAM/battery, charge per-word SaaS
 | **`fast_detectgpt`** | Zero-shot conditional probability curvature (`gpt2-medium`) | Language-model token predictability without supervised overfitting |
 | **`slop_heuristics`** | Deterministic lexicon & stylometry engine | Cliché words/phrases (*delve, tapestry, pivotal, in conclusion*), em-dash overuse, sentence-length burstiness (CV), and opener repetition |
 
-Every rewrite pass is also checked by a **Similarity & Divergence Guard** (`sentence-transformers/all-MiniLM-L6-v2` semantic band `min_similarity..max_similarity` + 3-gram `max_lexical_overlap` cap to push fresher wording) and **Segment Locking** (code blocks, inline code, URLs, and user-specified `preserve_terms` are never corrupted).
+Every rewrite pass is also checked by a **Similarity & Divergence Guard** (`sentence-transformers/all-MiniLM-L6-v2` semantic band `min_similarity..max_similarity` + 3-gram `max_lexical_overlap` cap to push fresher wording) and **Segment Locking** (code blocks, inline code, URLs, and user-specified `preserve_terms` are checked after every rewrite; anything lost is listed in `missing_terms` and fails the run).
 
 ---
 
@@ -168,7 +168,7 @@ curl -X POST "http://<VM_IP>:8765/v1/humanize" \
 | `stop_worker` | `POST /v1/shutdown` | Immediately powers off the Spot VM to stop GPU billing |
 
 <details>
-<summary><strong>Example JSON Response (<code>humanize_text</code>)</strong></summary>
+<summary><strong>Example JSON Response (<code>humanize_text</code>, illustrative values)</strong></summary>
 
 ```json
 {
@@ -253,20 +253,20 @@ Measured on 2026-12-21 with 60 human and 60 AI texts per language that were not 
 
 ## Pluggable Rewriter Backends &amp; Custom QLoRA/DPO Fine-Tuning
 
-Users can pick (or extend via [`BaseRewriter`](worker/rewriters/base.py)) how text is rewritten per request (`rewriter` + Best-of-N `candidates` + `perplexity_gate`):
+Users can pick (or extend via [`BaseRewriter`](worker/rewriters/base.py)) how text is rewritten per request (`rewriter` + Best-of-N `candidates`). A fifth detector, `perplexity_gate`, is configured on the worker rather than per request: add it to `ENABLED_DETECTORS`.
 
 | Rewriter Backend | `rewriter` | How It Works | Best For |
 | :--- | :---: | :--- | :--- |
 | **High-Entropy LLM** | `high_entropy_llm` | Ollama/vLLM with `temp >= 1.15`, `frequency_penalty`, `presence_penalty` + Best-of-N | Default zero-training perplexity perturbation |
 | **Standard LLM** | `llm` | Standard Ollama/vLLM chat completion | Fast light polish |
 | **DIPPER Paraphraser** | `dipper` | `kalpeshk2011/dipper-paraphraser-xxl` (`lex_diversity`, `order_diversity`) | Strong structural &amp; lexical reordering |
-| **Custom Humanizer LoRA** | `lora` | Your own QLoRA + DPO adapter trained via [`train/`](train/README.md) | Commercial-grade ZeroGPT / Turnitin / Solvely bypass |
+| **Custom Humanizer LoRA** | `lora` | Your own QLoRA + DPO adapter trained via [`train/`](train/README.md) | Experimental: no adapter has been trained or benchmarked yet |
 
 <p align="center">
   <img src="assets/finetune-pipeline.jpg" alt="slop-zero Humanizer QLoRA + DPO Fine-Tuning Pipeline" width="100%" />
 </p>
 
-See [`train/README.md`](train/README.md) for the complete 4-step QLoRA + DPO training guide (`~$0.60` on 1× NVIDIA L4 Spot GPU).
+See [`train/README.md`](train/README.md) for the complete 4-step QLoRA + DPO training guide (estimated `~$0.60` on 1× NVIDIA L4 Spot GPU).
 
 ---
 
@@ -278,16 +278,22 @@ Evaluate prompt or model changes quantitatively across sample documents:
 uv run slop-zero-eval --samples eval/samples.jsonl
 ```
 
-```text
-Detector                 Before Avg    After Avg      Pass Rate
-------------------------------------------------------------------------
-slop_heuristics               78.5%        10.2%    4/4   (100%)
-desklib_deberta               91.0%        17.4%    4/4   (100%)
-roberta_detector              87.2%        21.8%    3/4   ( 75%)
-fast_detectgpt                82.6%        23.5%    4/4   (100%)
-------------------------------------------------------------------------
-ALL-PASS RATE: 3/4 (75.0%)  |  Avg Semantic Similarity: 0.892
-```
+Measured on 2026-12-21 with the default settings and `gemma3:12b` (one run on an Apple M4 Max, not an L4). Lower is more human-like; a pass needs average ≤ 25% and every detector ≤ 35%.
+
+| Sample | `slop_heuristics` | `desklib_deberta` | `roberta_detector` | `fast_detectgpt` | Similarity | Passed |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| AI blog post | 79.8 → 21.4 | 100.0 → 98.1 | 100.0 → 6.6 | 3.6 → 0.9 | 0.80 | No |
+| AI academic | 73.1 → 8.4 | 100.0 → 99.8 | 100.0 → 99.1 | 10.3 → 1.8 | 0.93 | No |
+| AI email | 51.6 → 0.0 | 100.0 → 67.0 | 100.0 → 99.5 | 5.2 → 1.4 | 0.83 | No |
+| Human baseline | 18.4 → 23.4 | 7.0 → 5.3 | 11.9 → 7.2 | 4.3 → 0.3 | 0.90 | Yes |
+
+### Known limitations
+
+- **It removes clichés reliably; it does not reliably beat trained classifiers.** None of the three AI samples passed all detectors above.
+- **Commercial detectors still flag the output.** Prompt-only rewrites scored 94–99.8% AI on Solvely's detector, even when the local classifiers passed.
+- **`fast_detectgpt` with `gpt2-medium` did not separate AI from human text** on these samples (AI 3.6–10.3%, human 4.3%), so it pulls the average down.
+- **Long documents are only partly scored.** The transformer detectors read the first 512–768 tokens.
+- **The GCP and AWS GPU deployments have not been tested end to end.** Wake-time and cost figures are estimates.
 
 ---
 
@@ -310,8 +316,10 @@ slop-zero/
 ├── docker/                 # GPU Dockerfile & docker-compose.yml (Ollama + Worker)
 ├── infra/terraform/        # Reproducible GCP Spot L4 VM + systemd idle-shutdown
 ├── eval/                   # Multi-detector Before/After % benchmark harness
+├── rust/                   # Local CLI & MCP binary
+├── train/                  # Experimental QLoRA + DPO scripts
 ├── tests/                  # Fast, dependency-light pytest suite
-└── .github/workflows/      # CI (Ruff lint, Pytest, Terraform validate)
+└── .github/workflows/      # CI (Ruff, Pytest, Rust tests, Docker build, Terraform validate)
 ```
 
 ---
