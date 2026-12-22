@@ -5,16 +5,22 @@ import logging
 from pydantic import BaseModel, Field
 
 from worker.core.highlights import SlopSpan, find_slop_spans
+from worker.core.language import Lang, count_words, detect_language
 from worker.detectors.base import BaseDetector, DetectorResult
 from worker.detectors.fast_detectgpt import FastDetectGPTDetector
-from worker.detectors.hf_classifiers import DesklibDebertaDetector, RobertaAIDetector
+from worker.detectors.hf_classifiers import (
+    ChineseAIGCDetector,
+    DesklibDebertaDetector,
+    RobertaAIDetector,
+)
 from worker.detectors.perplexity import PerplexityGateDetector
-from worker.detectors.slop_heuristics import WORD_RE, SlopHeuristicsDetector
+from worker.detectors.slop_heuristics import SlopHeuristicsDetector
 
 logger = logging.getLogger(__name__)
 
 
 class EnsembleReport(BaseModel):
+    lang: Lang
     passed: bool
     avg_ai_pct: float
     max_ai_pct: float
@@ -41,13 +47,18 @@ class DetectorEnsemble:
         cls,
         names: list[str],
         fast_detectgpt_model: str = "gpt2-medium",
+        fast_detectgpt_multilingual_model: str = "Qwen/Qwen2.5-1.5B",
         preload: bool = False,
     ) -> DetectorEnsemble:
         registry: dict[str, BaseDetector] = {
             "slop_heuristics": SlopHeuristicsDetector(),
             "desklib_deberta": DesklibDebertaDetector(),
             "roberta_detector": RobertaAIDetector(),
-            "fast_detectgpt": FastDetectGPTDetector(model_id=fast_detectgpt_model),
+            "aigc_detector_zh": ChineseAIGCDetector(),
+            "fast_detectgpt": FastDetectGPTDetector(
+                model_id=fast_detectgpt_model,
+                multilingual_model_id=fast_detectgpt_multilingual_model,
+            ),
             "perplexity_gate": PerplexityGateDetector(model_id=fast_detectgpt_model),
         }
         chosen: list[BaseDetector] = []
@@ -68,13 +79,17 @@ class DetectorEnsemble:
         text: str,
         target_avg_pct: float = 25.0,
         target_max_pct: float = 35.0,
+        lang: Lang | None = None,
     ) -> EnsembleReport:
-        word_count = len(WORD_RE.findall(text))
+        lang = lang or detect_language(text)
+        word_count = count_words(text, lang)
         results: dict[str, DetectorResult] = {}
         all_feedback: list[str] = []
 
-        for det in self.detectors:
-            res = det.score(text, threshold_pct=target_max_pct)
+        # Without the fallback, a language no detector covers would average to 0% and pass
+        detectors = [d for d in self.detectors if lang in d.languages] or [SlopHeuristicsDetector()]
+        for det in detectors:
+            res = det.score(text, threshold_pct=target_max_pct, lang=lang)
             results[det.name] = res
             all_feedback.extend(res.feedback)
 
@@ -87,6 +102,7 @@ class DetectorEnsemble:
         deduped_feedback = list(dict.fromkeys(all_feedback))
 
         return EnsembleReport(
+            lang=lang,
             passed=passed,
             avg_ai_pct=avg_pct,
             max_ai_pct=max_pct,
@@ -96,5 +112,5 @@ class DetectorEnsemble:
             short_text_warning=word_count < 100,
             detectors=results,
             feedback=deduped_feedback,
-            slop_spans=find_slop_spans(text),
+            slop_spans=find_slop_spans(text, lang),
         )

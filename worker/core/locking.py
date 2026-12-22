@@ -6,7 +6,8 @@ from dataclasses import dataclass
 FENCED_CODE_RE = re.compile(r"```[\s\S]*?```")
 INLINE_CODE_RE = re.compile(r"`[^`\n]+`")
 PLACEHOLDER_RE = re.compile(r"\s*(__LOCK_\d+__)")
-URL_RE = re.compile(r"https?://[^\s)\]>\"']+")
+# Korean and Chinese text often follows a URL without a space
+URL_RE = re.compile(r"https?://[^\s)\]>\"'\u3000-\u9fff\uac00-\ud7a3\uff00-\uffef]+")
 
 
 @dataclass

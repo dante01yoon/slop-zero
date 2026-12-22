@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 from typing import Any, ClassVar
 
+from worker.core.language import Lang
 from worker.detectors.base import BaseDetector, DetectorResult
 
 logger = logging.getLogger(__name__)
@@ -66,7 +67,7 @@ class DesklibDebertaDetector(BaseDetector):
         self._model.to(self._device)
         self._model.eval()
 
-    def score(self, text: str, threshold_pct: float = 35.0) -> DetectorResult:
+    def score(self, text: str, threshold_pct: float = 35.0, lang: Lang = "en") -> DetectorResult:
         import torch
 
         self.load()
@@ -132,7 +133,7 @@ class RobertaAIDetector(BaseDetector):
                 self._ai_label_idx = int(idx)
                 break
 
-    def score(self, text: str, threshold_pct: float = 35.0) -> DetectorResult:
+    def score(self, text: str, threshold_pct: float = 35.0, lang: Lang = "en") -> DetectorResult:
         import torch
 
         self.load()
@@ -161,3 +162,11 @@ class RobertaAIDetector(BaseDetector):
             details={"model": self.model_id, "device": self._device},
             feedback=feedback,
         )
+
+
+class ChineseAIGCDetector(RobertaAIDetector):
+    """Chinese RoBERTa detector; the English classifiers above do not transfer to Chinese."""
+
+    name = "aigc_detector_zh"
+    model_id = "yuchuantian/AIGC_detector_zhv3"
+    languages = frozenset({"zh"})

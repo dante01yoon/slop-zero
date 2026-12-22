@@ -232,6 +232,25 @@ Every `/v1/evaluate`, `/v1/humanize`, and `/v1/rewrite-segment` response include
 
 ---
 
+## Languages
+
+English, Korean, Chinese, and Spanish are supported. The language is detected automatically; pass `lang` (`en`, `ko`, `zh`, `es`) to override it. Text in any other language is treated as English, so its scores mean nothing.
+
+| Language | Detectors used | AUROC | Human text flagged | AI text flagged |
+| :--- | :--- | :---: | :---: | :---: |
+| Korean | `slop_heuristics`, `fast_detectgpt` (`Qwen/Qwen2.5-1.5B`) | 0.96 | 13% | 95% |
+| Chinese | `slop_heuristics`, `aigc_detector_zh` (`yuchuantian/AIGC_detector_zhv3`) | 0.98 | 5% | 93% |
+| Spanish | `slop_heuristics`, `fast_detectgpt` (`Qwen/Qwen2.5-1.5B`) | 0.92 | 17% | 88% |
+
+Measured on 2026-12-21 with 60 human and 60 AI texts per language that were not used to set the thresholds: [KatFish](https://github.com/Shinwoo-Park/KatFishNet) student essays, the Chinese part of [M4GT](https://huggingface.co/datasets/Jinyan1/COLING_2025_MGT_multingual), and [AuTexTification 2023](https://huggingface.co/datasets/symanto/autextification2023). Expect different numbers on other genres and newer models.
+
+- **A rewrite can still be flagged.** With `gemma3:12b`, one of the three non-English samples in `eval/samples.jsonl` passed. The Chinese rewrite kept its meaning and lost its clichés, and `aigc_detector_zh` still scored it 99.96%.
+- **`dipper` is English only** and is rejected for other languages.
+- **First use is slower.** The models for these languages load on the first request that needs them, about 4 GB of downloads in total.
+- **Clichés for these languages live in [`worker/core/locales.json`](worker/core/locales.json)**, which the Python worker and the Rust binary share.
+
+---
+
 ## Pluggable Rewriter Backends &amp; Custom QLoRA/DPO Fine-Tuning
 
 Users can pick (or extend via [`BaseRewriter`](worker/rewriters/base.py)) how text is rewritten per request (`rewriter` + Best-of-N `candidates`). A fifth detector, `perplexity_gate`, is configured on the worker rather than per request: add it to `ENABLED_DETECTORS`.

@@ -2,10 +2,11 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from worker.core.deslop import build_deslop_plan
 from worker.core.highlights import UIHighlights, build_ui_highlights
+from worker.core.language import LOCALES, Lang, LangOption, detect_language
 from worker.core.llm import LLMClient
 from worker.core.locking import lock_segments
 from worker.core.similarity import SimilarityGuard
@@ -72,8 +73,29 @@ REBUILD_FROM_OUTLINE_GUIDE = (
 )
 
 
+def _localize(prompt: str, lang: Lang) -> str:
+    return prompt if lang == "en" else prompt.replace("English", LOCALES[lang].name)
+
+
+def _system_prompt(lang: Lang) -> str:
+    if lang == "en":
+        return SYSTEM_PROMPT
+    locale = LOCALES[lang]
+    cliches = ", ".join(rule.label for rule in locale.rules)
+    return f"""You are an expert {locale.name} editor who eliminates AI-generated slop and robotic cadence.
+
+Rules:
+1. Write in {locale.name} only. Never translate, even though these instructions are in English.
+2. Preserve every fact, number, citation, and placeholder token like __LOCK_0__ verbatim.
+3. NEVER use these AI clichés: {cliches}.
+4. {locale.style}
+5. Vary sentence length deliberately: follow a longer sentence with a crisp, short one.
+6. Output ONLY the rewritten {locale.name} text. No preamble, no quotes, no explanation."""
+
+
 class HumanizeRequest(BaseModel):
     text: str = Field(min_length=1)
+    lang: LangOption = Field(default="auto", description="Text language: auto | en | ko | zh | es")
     mode: ModeType = "natural"
     intensity: IntensityType = "balanced"
     rewriter: RewriterType = Field(
@@ -108,9 +130,20 @@ class HumanizeRequest(BaseModel):
         description="Upper bound on 3-gram surface wording overlap with the original text",
     )
 
+    @model_validator(mode="after")
+    def _dipper_is_english_only(self) -> HumanizeRequest:
+        if self.rewriter == "dipper" and self.resolved_lang != "en":
+            raise ValueError("rewriter 'dipper' only supports English; use 'llm' or 'high_entropy_llm'")
+        return self
+
+    @property
+    def resolved_lang(self) -> Lang:
+        return detect_language(self.text) if self.lang == "auto" else self.lang
+
 
 class HumanizeResponse(BaseModel):
     text: str
+    lang: Lang
     passed: bool
     iterations_used: int
     semantic_similarity: float
@@ -124,6 +157,7 @@ class HumanizeResponse(BaseModel):
 
 class RewriteSegmentRequest(BaseModel):
     segment: str = Field(min_length=1)
+    lang: LangOption = "auto"
     context: str = ""
     mode: ModeType = "natural"
     issues: list[str] = Field(default_factory=list)
@@ -176,16 +210,19 @@ class HumanizerPipeline:
         )
 
     async def humanize(self, req: HumanizeRequest) -> HumanizeResponse:
+        lang = req.resolved_lang
         before_report = self.ensemble.evaluate(
             req.text,
             target_avg_pct=req.target_avg_pct,
             target_max_pct=req.target_max_pct,
+            lang=lang,
         )
 
         # Already clean AND caller did not request divergence below original wording
         if before_report.passed and req.max_similarity >= 0.99 and req.max_lexical_overlap >= 0.99:
             return HumanizeResponse(
                 text=req.text,
+                lang=lang,
                 passed=True,
                 iterations_used=0,
                 semantic_similarity=1.0,
@@ -194,11 +231,11 @@ class HumanizerPipeline:
                 missing_terms=[],
                 before=before_report,
                 after=before_report,
-                highlights=build_ui_highlights(req.text, req.text),
+                highlights=build_ui_highlights(req.text, req.text, lang),
             )
 
         locked = lock_segments(req.text, req.preserve_terms)
-        deslop_plan = build_deslop_plan(req.text)
+        deslop_plan = build_deslop_plan(req.text, lang)
         base_temp, intensity_guide = INTENSITY_PARAMS[req.intensity]
         mode_guide = MODE_GUIDES[req.mode]
 
@@ -214,7 +251,7 @@ class HumanizerPipeline:
         outline_bullets: str | None = None
         if use_two_stage:
             outline_bullets = await self.llm.complete(
-                system_prompt=OUTLINE_SYSTEM_PROMPT,
+                system_prompt=_localize(OUTLINE_SYSTEM_PROMPT, lang),
                 user_prompt=f"Extract factual bullet points:\n\n{locked.text}",
                 temperature=0.3,
                 top_p=0.9,
@@ -236,7 +273,7 @@ class HumanizerPipeline:
             if step == 1 and outline_bullets:
                 user_prompt = self._build_prompt(
                     text=outline_bullets,
-                    mode_guide=f"{mode_guide}\n{REBUILD_FROM_OUTLINE_GUIDE}",
+                    mode_guide=f"{mode_guide}\n{_localize(REBUILD_FROM_OUTLINE_GUIDE, lang)}",
                     intensity_guide=intensity_guide,
                     preserve_terms=req.preserve_terms,
                     feedback=current_feedback,
@@ -259,18 +296,19 @@ class HumanizerPipeline:
                 raw_candidate = await self._generate_candidate(
                     backend_name=req.rewriter,
                     raw_text=current_text,
-                    system_prompt=SYSTEM_PROMPT,
+                    system_prompt=_system_prompt(lang),
                     user_prompt=user_prompt,
                     temperature=cand_temp,
                 )
                 restored_c = locked.restore(raw_candidate)
-                sim_c = self.similarity.similarity(req.text, restored_c)
-                overlap_c, repeated_c = self.similarity.lexical_overlap(req.text, restored_c)
+                sim_c = self.similarity.similarity(req.text, restored_c, lang)
+                overlap_c, repeated_c = self.similarity.lexical_overlap(req.text, restored_c, lang=lang)
                 missing_c = locked.verify_preserved(restored_c, req.preserve_terms)
                 report_c = self.ensemble.evaluate(
                     restored_c,
                     target_avg_pct=req.target_avg_pct,
                     target_max_pct=req.target_max_pct,
+                    lang=lang,
                 )
                 if step_best is None or (bool(missing_c), report_c.avg_ai_pct) < (
                     bool(step_best[5]),
@@ -281,7 +319,9 @@ class HumanizerPipeline:
             assert step_best is not None
             raw, restored, sim, overlap, repeated_phrases, missing, cand_report = step_best
 
-            meaning_ok = sim >= req.min_similarity and not missing
+            # A translated rewrite still scores high on the multilingual similarity model
+            translated = lang != "en" and detect_language(restored) != lang
+            meaning_ok = sim >= req.min_similarity and not missing and not translated
             divergence_ok = sim <= req.max_similarity and overlap <= req.max_lexical_overlap
             in_band = meaning_ok and divergence_ok
 
@@ -305,7 +345,10 @@ class HumanizerPipeline:
 
             # Feed specific detector, meaning, & divergence failures into the next iteration
             next_feedback = list(cand_report.feedback)
-            if sim < req.min_similarity:
+            if translated:
+                next_feedback.append(f"Previous rewrite was not in {LOCALES[lang].name}; write in {LOCALES[lang].name} only.")
+                current_text = locked.text
+            elif sim < req.min_similarity:
                 next_feedback.append(
                     f"Previous rewrite drifted too far from original meaning (similarity={sim:.2f} < {req.min_similarity:.2f}); stay closer to the original facts."
                 )
@@ -332,6 +375,7 @@ class HumanizerPipeline:
 
         return HumanizeResponse(
             text=best_text,
+            lang=lang,
             passed=best_report.passed and best_in_band and not best_missing,
             iterations_used=iterations_used,
             semantic_similarity=best_sim,
@@ -340,11 +384,12 @@ class HumanizerPipeline:
             missing_terms=best_missing,
             before=before_report,
             after=best_report,
-            highlights=build_ui_highlights(req.text, best_text),
+            highlights=build_ui_highlights(req.text, best_text, lang),
         )
 
     async def rewrite_segment(self, req: RewriteSegmentRequest) -> RewriteSegmentResponse:
-        before_report = self.ensemble.evaluate(req.segment)
+        lang = detect_language(req.segment) if req.lang == "auto" else req.lang
+        before_report = self.ensemble.evaluate(req.segment, lang=lang)
         locked = lock_segments(req.segment, req.preserve_terms)
         issues = req.issues or before_report.feedback
         user_prompt = (
@@ -354,17 +399,17 @@ class HumanizerPipeline:
             + ("Specific detector issues to fix:\n- " + "\n- ".join(issues) + "\n\n" if issues else "")
             + f"Target segment to rewrite:\n{locked.text}"
         )
-        raw = await self.llm.complete(system_prompt=SYSTEM_PROMPT, user_prompt=user_prompt, temperature=0.85)
+        raw = await self.llm.complete(system_prompt=_system_prompt(lang), user_prompt=user_prompt, temperature=0.85)
         restored = locked.restore(raw)
-        sim = self.similarity.similarity(req.segment, restored)
-        after_report = self.ensemble.evaluate(restored)
+        sim = self.similarity.similarity(req.segment, restored, lang)
+        after_report = self.ensemble.evaluate(restored, lang=lang)
         return RewriteSegmentResponse(
             text=restored,
             semantic_similarity=sim,
             missing_terms=locked.verify_preserved(restored, req.preserve_terms),
             before=before_report,
             after=after_report,
-            highlights=build_ui_highlights(req.segment, restored),
+            highlights=build_ui_highlights(req.segment, restored, lang),
         )
 
     @staticmethod

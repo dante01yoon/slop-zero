@@ -15,7 +15,7 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Commands {
-    /// Analyze English text locally in <1ms and print slop spans JSON
+    /// Analyze English, Korean, Chinese, or Spanish text locally in <1ms and print slop spans JSON
     Analyze { text: String },
     /// Compute As-Is red slop spans and To-Be replacement highlights JSON
     Highlights { as_is: String, to_be: String },

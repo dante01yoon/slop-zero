@@ -4,6 +4,7 @@ import logging
 import math
 from typing import Any
 
+from worker.core.language import Lang
 from worker.detectors.base import BaseDetector, DetectorResult
 from worker.detectors.hf_classifiers import _pick_device
 
@@ -38,7 +39,7 @@ class PerplexityGateDetector(BaseDetector):
         self._model.to(self._device)
         self._model.eval()
 
-    def score(self, text: str, threshold_pct: float = 35.0) -> DetectorResult:
+    def score(self, text: str, threshold_pct: float = 35.0, lang: Lang = "en") -> DetectorResult:
         import torch
 
         self.load()

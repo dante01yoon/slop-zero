@@ -2,12 +2,12 @@ from __future__ import annotations
 
 import logging
 import math
-import re
 from collections import Counter
 from typing import Any
 
+from worker.core.language import TOKEN_RE, Lang
+
 logger = logging.getLogger(__name__)
-TOKEN_RE = re.compile(r"[a-z0-9]+")
 
 
 def _ngrams(tokens: list[str], n: int = 3) -> list[tuple[str, ...]]:
@@ -23,36 +23,46 @@ class SimilarityGuard:
     - lexical_overlap: 3-gram containment ratio (surface phrasing / copy-paste overlap)
     """
 
-    def __init__(self, model_id: str = "sentence-transformers/all-MiniLM-L6-v2") -> None:
+    def __init__(
+        self,
+        model_id: str = "sentence-transformers/all-MiniLM-L6-v2",
+        multilingual_model_id: str = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
+    ) -> None:
         self.model_id = model_id
-        self._model: Any = None
+        self.multilingual_model_id = multilingual_model_id
+        self._models: dict[str, Any] = {}
         self._fallback_mode: bool = False
 
-    def load(self) -> None:
-        if self._model is not None or self._fallback_mode:
+    def load(self, lang: Lang = "en") -> None:
+        model_id = self.model_id if lang == "en" else self.multilingual_model_id
+        if model_id in self._models or self._fallback_mode:
             return
         try:
             from sentence_transformers import SentenceTransformer
 
-            logger.info("Loading similarity model %s", self.model_id)
-            self._model = SentenceTransformer(self.model_id)
+            logger.info("Loading similarity model %s", model_id)
+            self._models[model_id] = SentenceTransformer(model_id)
         except Exception as exc:  # noqa: BLE001
             logger.warning("sentence-transformers unavailable (%s); using lexical cosine fallback", exc)
             self._fallback_mode = True
 
-    def similarity(self, original: str, rewritten: str) -> float:
+    def similarity(self, original: str, rewritten: str, lang: Lang = "en") -> float:
         if not original.strip() or not rewritten.strip():
             return 0.0
-        self.load()
-        if self._model is not None:
-            embs = self._model.encode([original, rewritten], normalize_embeddings=True)
+        self.load(lang)
+        model = self._models.get(self.model_id if lang == "en" else self.multilingual_model_id)
+        if model is not None:
+            embs = model.encode([original, rewritten], normalize_embeddings=True)
             score = float((embs[0] * embs[1]).sum())
             return round(max(0.0, min(1.0, score)), 4)
         return round(self._lexical_cosine(original, rewritten), 4)
 
     @staticmethod
-    def lexical_overlap(original: str, rewritten: str, n: int = 3) -> tuple[float, list[str]]:
-        """Return (overlap_ratio, repeated_phrases) using word n-grams."""
+    def lexical_overlap(
+        original: str, rewritten: str, n: int | None = None, lang: Lang = "en"
+    ) -> tuple[float, list[str]]:
+        """Return (overlap_ratio, repeated_phrases) using word 3-grams, or character 5-grams for Chinese."""
+        n = n or (5 if lang == "zh" else 3)
         orig_tokens = TOKEN_RE.findall(original.lower())
         rew_tokens = TOKEN_RE.findall(rewritten.lower())
         if not orig_tokens or not rew_tokens:
@@ -63,7 +73,7 @@ class SimilarityGuard:
             return 0.0, []
         shared = [ng for ng in rew_ngrams if ng in orig_ngrams]
         ratio = len(shared) / len(rew_ngrams)
-        unique_phrases = list(dict.fromkeys(" ".join(ng) for ng in shared))[:8]
+        unique_phrases = list(dict.fromkeys(("" if lang == "zh" else " ").join(ng) for ng in shared))[:8]
         return round(ratio, 4), unique_phrases
 
     @staticmethod
