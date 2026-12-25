@@ -14,7 +14,7 @@ from worker.config import WorkerSettings
 from worker.config import settings as default_settings
 from worker.core.deslop import DeslopPlan, build_deslop_plan
 from worker.core.language import LangOption, detect_language
-from worker.core.llm import LLMClient
+from worker.core.llm import LLMClient, TextTooLongError
 from worker.core.pipeline import (
     HumanizeRequest,
     HumanizeResponse,
@@ -89,6 +89,10 @@ def create_app(
         body = f": {exc.response.text[:500]}" if isinstance(exc, httpx.HTTPStatusError) else ""
         detail = f"LLM endpoint {cfg.ollama_base_url} ({cfg.ollama_model}) failed: {exc!r}{body}"
         return JSONResponse(status_code=502, content={"detail": detail})
+
+    @app.exception_handler(TextTooLongError)
+    async def text_too_long(_request: Request, exc: TextTooLongError) -> JSONResponse:
+        return JSONResponse(status_code=413, content={"detail": str(exc)})
 
     def verify_auth(authorization: str | None = Header(default=None)) -> None:
         if not cfg.slop_zero_api_key:

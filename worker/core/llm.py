@@ -8,6 +8,10 @@ import httpx
 _THINKING_RE = re.compile(r"^\s*<think>.*?</think>\s*", re.DOTALL)
 
 
+class TextTooLongError(ValueError):
+    """The prompt leaves too little of the context for a full rewrite."""
+
+
 class LLMClient:
     """Minimal async client for any OpenAI-compatible chat endpoint (Ollama, vLLM, llama.cpp, hosted).
 
@@ -70,6 +74,16 @@ class LLMClient:
     async def _ollama_chat(
         self, client: httpx.AsyncClient, payload: dict[str, Any], sampling: dict[str, Any]
     ) -> tuple[str | None, str | None]:
+        assert self.context_tokens
+        # Ollama's MLX runner accepts num_ctx but does not enforce it, so bound prompt + reply here.
+        # Qwen3.5 averaged 3.9 to 6.6 UTF-8 bytes per token across en/ko/zh/es; 3 leaves a margin.
+        prompt_tokens = sum(len(m["content"].encode()) for m in payload["messages"]) // 3
+        reply_tokens = self.context_tokens - prompt_tokens
+        if reply_tokens < prompt_tokens / 2:
+            raise TextTooLongError(
+                f"The text is too long for a {self.context_tokens}-token context. "
+                "Split it, or raise LLM_CONTEXT_TOKENS (takes more memory)."
+            )
         resp = await client.post(
             f"{self._ollama_root}/api/chat",
             json={
@@ -80,7 +94,7 @@ class LLMClient:
                 # Fail on text that does not fit instead of silently dropping its beginning
                 "truncate": False,
                 "shift": False,
-                "options": {**sampling, "num_ctx": self.context_tokens},
+                "options": {**sampling, "num_ctx": self.context_tokens, "num_predict": reply_tokens},
             },
         )
         resp.raise_for_status()

@@ -135,6 +135,16 @@ async def test_ollama_gets_a_bounded_context_and_must_not_truncate() -> None:
     assert res["text"] == CLEAN
     assert llm.requests[0]["options"]["num_ctx"] == 4096
     assert llm.requests[0]["truncate"] is False
+    assert 0 < llm.requests[0]["options"]["num_predict"] < 4096
+
+
+async def test_text_that_does_not_fit_the_context_never_reaches_ollama() -> None:
+    llm = FakeLLMServer([], ollama=True)
+
+    with pytest.raises(RuntimeError, match="413.*LLM_CONTEXT_TOKENS"):
+        await _client(llm_base_url=llm.url).post_json("/v1/humanize", {"text": SLOP * 60})
+
+    assert llm.requests == []
 
 
 async def test_unreachable_or_truncating_llm_is_reported_not_returned() -> None:
