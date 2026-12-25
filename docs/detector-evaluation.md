@@ -13,10 +13,11 @@ Measured on 2026-12-25 on an Apple M4 Max (36 GB, PyTorch on the Apple GPU). The
 
 A text fails when any detector scores above 35% or the average is above 25%. A single detector flags a text at 35% or more.
 
-**A fail is not proof that AI wrote the text, and a pass is not proof that a person did.** Two limits matter most:
+**A fail is not proof that AI wrote the text, and a pass is not proof that a person did.** Three limits matter most:
 
 - **AI-polished human writing is usually flagged.** Of 91 essays that non-native writers wrote and GPT-4 polished, `vanguard` still flagged 78.
 - **Newer models get through more often.** On the second set, it caught 6 of 12 Claude Opus 5 texts and 6 of 8 Qwen 3.8 texts, but all 36 from the other three models.
+- **Texts under 60 words were not tested.** Neither data set has any. `vanguard` flagged none of the 104 human texts with 60 to 99 words, but it scores this repo's own 60-word `human_baseline` sample at 98.5%. Nothing records who or what wrote that sample.
 
 ## Data
 
