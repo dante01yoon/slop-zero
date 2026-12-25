@@ -38,38 +38,52 @@ jobs:
           name: ${{ matrix.target }}
           path: dist/*
 
+  macos:
+    name: Build (macOS, both architectures)
+    runs-on: macos-15-intel # macos-latest and macos-15 sat in the queue on 2026-12-25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build, package, and smoke test
+        run: |
+          set -euo pipefail
+          mkdir dist universal
+          for t in aarch64-apple-darwin x86_64-apple-darwin; do
+            rustup target add "$t"
+            cargo build --release --locked --manifest-path rust/Cargo.toml --target "$t"
+            tar -czf "dist/slop-zero-$t.tar.gz" -C "rust/target/$t/release" slop-zero
+          done
+          lipo -create rust/target/{aarch64,x86_64}-apple-darwin/release/slop-zero -output universal/slop-zero
+          codesign --force --sign - universal/slop-zero
+          universal/slop-zero analyze "Teams delve into caching." | grep delve
+          tar -czf dist/universal-macos.tar.gz -C universal slop-zero
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: dist/*
+
   bundle:
-    name: macOS builds and MCP bundle
-    needs: build
-    runs-on: macos-15
+    name: MCP bundle
+    needs: [build, macos]
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           path: dist
           merge-multiple: true
-      - name: Build for macOS
-        run: |
-          set -euo pipefail
-          for t in aarch64-apple-darwin x86_64-apple-darwin; do
-            rustup target add "$t"
-            cargo build --release --locked --manifest-path rust/Cargo.toml --target "$t"
-            tar -czf "dist/slop-zero-$t.tar.gz" -C "rust/target/$t/release" slop-zero
-          done
       - name: Assemble and smoke test
         run: |
           set -euo pipefail
-          mkdir -p b/server x
-          lipo -create rust/target/{aarch64,x86_64}-apple-darwin/release/slop-zero -output b/server/slop-zero
-          codesign --force --sign - b/server/slop-zero
-          tar -xzf dist/slop-zero-x86_64-unknown-linux-gnu.tar.gz -C x
-          mv x/slop-zero b/server/slop-zero-linux-x64
+          mkdir -p b/server
+          tar -xzf dist/slop-zero-x86_64-unknown-linux-gnu.tar.gz -C b/server
+          mv b/server/slop-zero b/server/slop-zero-linux-x64
+          tar -xzf dist/universal-macos.tar.gz -C b/server
+          rm dist/universal-macos.tar.gz
           tar -xzf dist/slop-zero-x86_64-pc-windows-msvc.tar.gz -C b/server
-          cp packaging/manifest.json b/
-          cp LICENSE b/
+          cp packaging/manifest.json LICENSE b/
           npx -y @anthropic-ai/mcpb@2 pack b dist/slop-zero.mcpb
-          echo '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | b/server/slop-zero mcp | grep evaluate_ai_slop
-          (cd dist && shasum -a 256 * > SHA256SUMS)
+          echo '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | b/server/slop-zero-linux-x64 mcp | grep evaluate_ai_slop
+          (cd dist && sha256sum * > SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
           name: release
