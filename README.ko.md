@@ -39,13 +39,27 @@ cargo install --locked --git https://github.com/dante01yoon/slop-zero slop-zero
 
 ## 코딩 에이전트에서 쓰기
 
-`slop-zero`를 `PATH`에 두고 Claude Code에 MCP 서버로 등록합니다.
+[`uv`](https://docs.astral.sh/uv/)가 있으면 Claude Code에 MCP 서버로 등록할 수 있습니다. 검사만 할 때는 클라우드 계정도, GPU도, 모델도 필요 없습니다.
 
 ```bash
-claude mcp add slop-zero -- slop-zero mcp
+claude mcp add slop-zero -- uvx --from git+https://github.com/dante01yoon/slop-zero slop-zero-mcp
 ```
 
-그다음 "이 초안을 slop-zero로 검사해 줘"라고 요청하면 됩니다. 오프라인에서는 `evaluate_ai_slop`과 `ui_highlights`를 쓸 수 있습니다.
+그다음 "이 초안을 slop-zero로 검사해 줘"라고 요청하면 됩니다.
+
+### 다시 쓰기까지 하려면
+
+다시 쓰기는 직접 고른 모델로 합니다. 기본값은 [Ollama](https://ollama.com)와 3.3GB짜리 모델입니다.
+
+```bash
+ollama pull qwen3.5:4b-q4_K_M
+```
+
+- 메모리는 5GB 정도 비워 두세요.
+- 다른 모델을 쓰려면 `LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY`를 설정합니다. 외부 서비스의 모델을 쓰면 다시 쓸 글이 그 서비스로 전송됩니다. 검사는 내 컴퓨터에서만 합니다.
+- **한국어 다시 쓰기는 아직 약합니다.** 기본 모델로 짧은 한국어 글 2편을 다시 써 봤는데 둘 다 검사를 통과하지 못했습니다. 없던 내용이나 어색한 문장이 들어가기도 하니 결과를 꼭 읽어 보세요.
+
+### 스킬만 쓰려면
 
 영어 글쓰기용 스킬만 필요하면 바이너리 없이 설치할 수 있습니다.
 
@@ -61,14 +75,27 @@ npx skills add dante01yoon/slop-zero
 
 한국어 표현 목록은 [`worker/core/locales.json`](worker/core/locales.json)에 있습니다. 멀쩡한 문장이 걸리면 그 문장을 [이슈](https://github.com/dante01yoon/slop-zero/issues)로 알려 주세요.
 
-## 다시 쓰기와 모델 기반 탐지
+## 모델 기반 탐지기
 
-글을 다시 쓰는 기능과 모델 기반 탐지기는 별도 서버(worker)에서 돌아가며, 문서에 적힌 구성에는 NVIDIA GPU가 필요합니다. 설정 방법과 측정 결과는 [영어 README](README.md#add-rewriting-and-model-based-detectors)에 있습니다.
+학습된 탐지기는 별도 서버(worker)에서 돌아가며, 문서에 적힌 구성에는 NVIDIA GPU가 필요합니다. 설정 방법은 [영어 README](README.md#add-model-based-detectors)에 있습니다.
 
-- 2026-12-21 측정에서 AI가 쓴 영어 샘플 3개는 다시 쓴 뒤에도 전체 탐지기를 통과하지 못했습니다.
-- **모델 기반 탐지기는 사람이 쓴 글도 자주 걸러 냅니다.** 특히 영어 기본 구성은 아직 공개하지 않은 자체 시험에서 사람 글을 대부분 불합격으로 처리했습니다. 불합격이 나와도 AI가 썼다는 뜻은 아닙니다.
-- 한국어에서는 사람이 쓴 글 60편 중 13%를 잘못 걸러 냈습니다(2026-12-21 측정). 오프라인 검사기의 오탐률은 아직 재지 않았습니다.
+v0.3.0에서 영어 기본 탐지기를 `slop_heuristics`와 `vanguard`로 바꿨습니다. 공개 데이터 두 종류로 2026-12-25에 비교한 결과입니다.
+
+| 불합격한 글 | 편수 | 이전 기본값 | 새 기본값 |
+| :--- | :---: | :---: | :---: |
+| 사람이 쓴 영어 글 | 280 | 82.1% | 0.7% |
+| 사람이 쓴 영어 글, 다른 기관 자료 | 644 | 64.6% | 0.5% |
+| AI가 쓴 영어 글 | 280 | 98.2% | 90.7% |
+| AI가 쓴 영어 글, 다른 기관 자료 | 56 | 100% | 85.7% |
+
+- 다른 기관 자료에서 옛 문학 작품을 빼면 사람 글의 불합격률은 62.7%에서 0.9%로 바뀝니다.
+- 실제로 쓸 때는 사람이 쓴 글의 2% 정도가 불합격한다고 보세요. 기준값을 그 비율에 맞췄습니다.
+- 사람이 쓰고 AI로 다듬은 글은 대부분 걸립니다.
+- 결과는 누가 썼는지를 증명하지 않습니다.
+- 한국어에서는 사람이 쓴 글 60편 중 13%를 잘못 걸러 냈습니다(2026-12-21 측정).
 - GCP와 AWS GPU 배포는 처음부터 끝까지 시험해 보지 않았습니다.
+
+데이터와 측정 방법은 [탐지기 평가 문서](docs/detector-evaluation.md)에 있습니다.
 
 ## 라이선스
 

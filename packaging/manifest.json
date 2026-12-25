@@ -1,7 +1,7 @@
 {
   "manifest_version": "0.3",
   "name": "slop-zero",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Marks AI-sounding phrases in English, Korean, Chinese, and Spanish text and says why. Runs offline.",
   "author": { "name": "dante01yoon", "url": "https://github.com/dante01yoon" },
   "repository": { "type": "git", "url": "https://github.com/dante01yoon/slop-zero.git" },
