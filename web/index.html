@@ -50,7 +50,7 @@
       position: relative;
       transition: background 150ms ease;
     }
-    .slop-mark:hover {
+    .slop-mark:hover, .slop-mark:focus {
       background: rgba(244, 63, 94, 0.38);
     }
     .slop-tooltip {
@@ -70,7 +70,7 @@
       color: #f3f4f6;
       pointer-events: none;
     }
-    .slop-mark:hover .slop-tooltip {
+    .slop-mark:hover .slop-tooltip, .slop-mark:focus .slop-tooltip {
       display: block;
     }
     .diff-insert {
@@ -99,7 +99,7 @@
           <span class="text-slate-400 font-normal text-xl ml-2">Interactive Highlight &amp; Detector UI</span>
         </h1>
         <p class="text-slate-400 text-sm max-w-2xl">
-          Side-by-side <strong class="text-rose-300">As-Is red slop spans</strong> and <strong class="text-emerald-300">To-Be green replacements</strong> rendered directly from the <code class="text-sky-300 bg-slate-800/80 px-1.5 py-0.5 rounded">highlights</code> API payload. Hover any red span for rewrite hints.
+          Side-by-side <strong class="text-rose-300">As-Is red slop spans</strong> and <strong class="text-emerald-300">To-Be green replacements</strong> rendered directly from the <code class="text-sky-300 bg-slate-800/80 px-1.5 py-0.5 rounded">highlights</code> API payload. Hover or tab to any red span for rewrite hints.
         </p>
       </div>
       <div class="flex flex-wrap items-center gap-2.5">
@@ -112,7 +112,8 @@
       </div>
     </header>
 
-    <!-- Top Bento Metrics (Real GCP Spot VM Benchmark) -->
+    <!-- Top Bento Metrics (one post, not a benchmark) -->
+    <p class="text-sm text-amber-200"><strong>Single example, not a benchmark.</strong> Every AI % and similarity score on this page comes from the one post shown below. Other texts will score differently.</p>
     <section class="grid grid-cols-2 lg:grid-cols-5 gap-4">
       <div class="bento-card rounded-2xl p-4">
         <div class="text-xs text-slate-400">Ensemble Avg AI %</div>
@@ -163,7 +164,7 @@
             <span class="px-2.5 py-0.5 rounded-md bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs font-semibold">AS-IS</span>
             <span class="text-sm font-medium text-slate-200">Raw AI Draft (Neon)</span>
           </div>
-          <span class="text-xs text-rose-300 font-mono">MAX 99.95% AI &bull; <span id="asIsSpanCount">0</span> slop spans</span>
+          <span class="text-xs text-rose-300 font-mono sm:whitespace-nowrap">Example: MAX 99.95% AI &bull; <span id="asIsSpanCount">0</span> slop spans</span>
         </div>
         <div id="asIsContainer" class="text-[15px] leading-7 text-slate-300 space-y-4"></div>
       </div>
@@ -172,10 +173,10 @@
       <div class="bento-card rounded-2xl p-6 flex flex-col gap-4">
         <div class="flex items-center justify-between border-b border-white/10 pb-3">
           <div class="flex items-center gap-2.5">
-            <span class="px-2.5 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-semibold">TO-BE</span>
+            <span class="whitespace-nowrap px-2.5 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-semibold">TO-BE</span>
             <span class="text-sm font-medium text-slate-200">slop-zero Humanized Output</span>
           </div>
-          <span class="text-xs text-emerald-300 font-mono">MAX 3.33% AI &bull; 0 slop spans</span>
+          <span class="text-xs text-emerald-300 font-mono sm:whitespace-nowrap">Example: MAX 3.33% AI &bull; 0 slop spans</span>
         </div>
         <div id="toBeContainer" class="text-[15px] leading-7 text-slate-200 space-y-4"></div>
       </div>
@@ -185,7 +186,7 @@
     <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
       <!-- 4-Detector Breakdown -->
       <div class="bento-card rounded-2xl p-6 lg:col-span-5 space-y-4">
-        <h2 class="text-sm font-semibold tracking-wide uppercase text-slate-300">4-Detector Ensemble Breakdown</h2>
+        <h2 class="text-sm font-semibold tracking-wide uppercase text-slate-300">4-Detector Breakdown (this example)</h2>
         <div id="detectorBars" class="space-y-4"></div>
       </div>
 
@@ -281,7 +282,7 @@
       for (const sp of spans) {
         if (sp.start < cursor) continue;
         html += escapeHtml(text.slice(cursor, sp.start));
-        html += `<span class="slop-mark">${escapeHtml(sp.text)}<span class="slop-tooltip"><div class="text-rose-400 font-semibold mb-1">Slop Detected</div><div class="text-slate-300 mb-1.5">${escapeHtml(sp.reason)}</div><div class="text-emerald-300"><strong>Fix:</strong> ${escapeHtml(sp.suggestion)}</div></span></span>`;
+        html += `<span class="slop-mark" tabindex="0">${escapeHtml(sp.text)}<span class="slop-tooltip"><span class="block text-rose-400 font-semibold mb-1">Slop Detected</span><span class="block text-slate-300 mb-1.5">${escapeHtml(sp.reason)}</span><span class="block text-emerald-300"><strong>Fix:</strong> ${escapeHtml(sp.suggestion)}</span></span></span>`;
         cursor = sp.end;
       }
       html += escapeHtml(text.slice(cursor));
