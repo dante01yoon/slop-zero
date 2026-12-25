@@ -1,6 +1,6 @@
 ---
 name: slop-zero
-description: Write or edit English prose so it is clear, specific, and free of stock AI phrasing. Use when the user asks to write natural English, remove AI slop or clichés, fix robotic rhythm, or restructure a stiff draft while keeping its facts ("슬롭 줄여서 영문 써줘", "자연스러운 영어로 다듬어줘", "영어 문장 구조 새로 써줘", "de-slop / humanize this English"). Works directly in-context and optionally scores drafts via the slop-zero MCP tools.
+description: Write or rewrite English prose with minimal AI slop, fresh sentence structure, and low surface similarity. Use whenever the user asks to write natural/human-sounding English, remove AI slop, avoid AI detectors, lower wording similarity/overlap, or humanize an English draft ("슬롭 줄여서 영문 써줘", "AI 티 안 나게 영어 작성", "유사도 낮춰서 영어로 다시 써줘", "humanize / de-slop English"). Works directly in-context and optionally verifies scores via the slop-zero GCP Spot VM MCP tools.
 ---
 
 # slop-zero — Low-Slop English Writing & Rewriting Skill
@@ -9,8 +9,8 @@ Produce grounded, natural English prose that avoids AI-generated cadence, clich�
 
 ## When to Use
 
-- Writing a new English blog post, README, essay, email, or social post that should read clearly and naturally.
-- Editing a draft to remove stock phrasing and rebuild stiff sentences while keeping every fact.
+- Writing a new English blog post, README, essay, email, or social post that should sound genuinely human.
+- Rewriting an AI draft or reference draft to remove AI slop, restructure sentences, and lower similarity/overlap.
 - Checking an English draft for remaining slop with scores (`slop_heuristics`, `vanguard`) via the `slop-zero` MCP server.
 
 ---

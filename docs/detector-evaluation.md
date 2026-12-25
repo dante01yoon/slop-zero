@@ -11,6 +11,10 @@ Measured on 2026-12-25 on an Apple M4 Max (36 GB, PyTorch on the Apple GPU). The
 | Before, on a second publisher's data | 416/644 (64.6%) | 56/56 (100%) | - |
 | After, on a second publisher's data | 3/644 (0.5%) | 48/56 (85.7%) | - |
 
+The 95% confidence intervals (Wilson) for human texts failed are 77.2% to 86.2% before and 0.2% to 2.6% after. On the second publisher's data they are 60.8% to 68.2% and 0.2% to 1.4%. For AI texts failed after the change, they are 86.7% to 93.6% and 74.3% to 92.6%.
+
+Expect about 2% of human texts to fail, not 0.7%: the threshold was set so that 2% of the calibration texts reach it, and 29 of those 1,346 (2.2%) fail the new default set.
+
 A text fails when any detector scores above 35% or the average is above 25%. A single detector flags a text at 35% or more.
 
 **A fail is not proof that AI wrote the text, and a pass is not proof that a person did.** Three limits matter most:
@@ -23,12 +27,35 @@ A text fails when any detector scores above 35% or the average is above 25%. A s
 
 | Split | Source | Texts | Used for |
 | :--- | :--- | :--- | :--- |
-| `calibration` | SlopBench 2026 `en_paired`, everything not in `test` | 1,346 human | Setting the threshold |
+| `calibration` | SlopBench 2026 `en_paired`, everything not in `test` | 1,346 human | Setting the threshold (10 overlap with `test`, see the audit) |
 | `test` | SlopBench 2026 `en_paired`, first 20 pairs by id from each of 14 sources | 280 human, 280 AI | Comparing detectors |
 | `external` | TextSight 2026, all of it | 644 human, 56 AI | Checking the final choice |
 
 - [SlopBench 2026](https://huggingface.co/datasets/sloptotal/slopbench) at revision `93c11d6a`. Its human texts predate November 2022. Some of its sources allow research use only, so this repo stores ids and scores, not texts.
 - [TextSight 2026](https://huggingface.co/datasets/textsightai/ai-text-detection-benchmark-2026) at revision `423b1768`. Its human texts are Wikipedia, papers from countries where English is not the main language, and old literature.
+
+### Data audit
+
+Checked on 2026-12-25 against the downloaded files.
+
+- **Dates:** every Wikipedia and Wikinews text links to a fixed revision. All 240 revisions exist, and the latest is from 2022-10-28, before ChatGPT. The arXiv ids end in March 2017. For the other sources, the date rests on the publisher's statement.
+- **Labels and scores:** ids and labels in the saved scores match both data sets. Rescoring 40 random texts with each of `vanguard`, `desklib_deberta`, `roberta_detector`, and `fast_detectgpt` gave the same values.
+- **Length:** median word counts of human and AI texts are close in all 14 sources, so length does not give the answer away.
+- **Overlap between splits:** 10 calibration texts share more than 10% of their 8-word sequences with a human `test` text. Eight are TOEFL essays, and one of those is an exact copy. Without these 10, the threshold stays the same (98th percentile 35.02% either way).
+- **Easy texts:** 306 of the 644 human `external` texts are old literature, which their publisher includes only as a negative control. Without them, 212 of 338 (62.7%) failed before and 3 of 338 (0.9%) fail after.
+- **AI models:** the `test` split has almost no frontier models: one text from Claude and two from GPT-6.1 Sol. The `external` split has 56 AI texts, so its rates are rough.
+- **Not checked:** whether the training data of any detector includes these human texts.
+
+### Same false-positive rate for every detector
+
+The old detectors ran at an uncalibrated threshold, so part of the gain comes from calibration. This table removes that advantage: each threshold is set to flag about 2% of the human texts in the same split.
+
+| Detector | AI caught, `test` | AI caught, `external` |
+| :--- | :---: | :---: |
+| `vanguard` | 94.3% | 94.6% |
+| `desklib_deberta` | 73.2% | 80.4% |
+| `roberta_detector` | 70.0% | 73.2% |
+| `fast_detectgpt` | 28.2% | 10.7% |
 
 Both publishers also make detectors. Neither made the models chosen here.
 
