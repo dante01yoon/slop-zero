@@ -281,7 +281,7 @@
       for (const sp of spans) {
         if (sp.start < cursor) continue;
         html += escapeHtml(text.slice(cursor, sp.start));
-        html += `<span class="slop-mark">${escapeHtml(sp.text)}<span class="slop-tooltip"><div class="text-rose-400 font-semibold mb-1">Slop Detected</div><div class="text-slate-300 mb-1.5">${escapeHtml(sp.reason)}</div><div class="text-emerald-300"><strong>Fix:</strong> ${escapeHtml(sp.suggestion)}</div></span></span>`;
+        html += `<span class="slop-mark">${escapeHtml(sp.text)}<span class="slop-tooltip"><span class="block text-rose-400 font-semibold mb-1">Slop Detected</span><span class="block text-slate-300 mb-1.5">${escapeHtml(sp.reason)}</span><span class="block text-emerald-300"><strong>Fix:</strong> ${escapeHtml(sp.suggestion)}</span></span></span>`;
         cursor = sp.end;
       }
       html += escapeHtml(text.slice(cursor));
