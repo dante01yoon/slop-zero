@@ -63,7 +63,7 @@ class SimilarityGuard:
             embs = model.encode([original, rewritten], normalize_embeddings=True)
             score = float((embs[0] * embs[1]).sum())
             return round(max(0.0, min(1.0, score)), 4)
-        return round(self._lexical_cosine(original, rewritten), 4)
+        return round(self._lexical_cosine(original, rewritten, lang), 4)
 
     @staticmethod
     def lexical_overlap(
@@ -85,12 +85,15 @@ class SimilarityGuard:
         return round(ratio, 4), unique_phrases
 
     @staticmethod
-    def _lexical_cosine(a: str, b: str) -> float:
+    def _lexical_cosine(a: str, b: str, lang: Lang = "en") -> float:
         """Overlap of character n-grams, rescaled so the default `min_similarity` of 0.75 means "same text".
 
         On SlopBench 2026, a raw score of 0.40 kept 93% of real English rewrites and rejected 99% of
-        other texts from the same genre. It catches off-topic output, not subtle changes of meaning.
+        other texts from the same genre. Four characters are a longer unit in Korean and Chinese, so
+        those use 0.25: there, 42 rewrites scored 0.38 or more and unrelated texts 0.19 or less.
+        It catches off-topic output, not subtle changes of meaning.
         """
         grams_a, grams_b = _char_ngrams(a), _char_ngrams(b)
         raw = len(grams_a & grams_b) / max(math.sqrt(len(grams_a) * len(grams_b)), 1.0)
-        return raw / 0.40 * 0.75 if raw < 0.40 else 0.75 + (raw - 0.40) / 0.60 * 0.25
+        same = 0.25 if lang in ("ko", "zh") else 0.40
+        return raw / same * 0.75 if raw < same else 0.75 + (raw - same) / (1 - same) * 0.25

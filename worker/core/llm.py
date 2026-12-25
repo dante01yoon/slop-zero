@@ -27,7 +27,7 @@ class LLMClient:
         api_key: str = "ollama",
         timeout_seconds: float = 120.0,
         context_tokens: int | None = None,
-        keep_alive: str = "1m",
+        keep_alive: str = "0",
     ) -> None:
         self.base_url = base_url.rstrip("/")
         self.model = model

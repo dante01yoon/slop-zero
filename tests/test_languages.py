@@ -132,3 +132,29 @@ def test_uncovered_language_does_not_pass_by_default() -> None:
     report = DetectorEnsemble([EnglishOnly()]).evaluate(SLOP["ko"])
     assert list(report.detectors) == ["slop_heuristics"]
     assert not report.passed
+
+
+@pytest.mark.parametrize(
+    ("lang", "original", "rewrite", "unrelated"),
+    [
+        (
+            "zh",
+            "人工智能在软件开发中扮演着至关重要的角色。现代开发工具不仅能够提升生产效率，而且能够促进团队之间的高效协作。",
+            "人工智能已深度介入软件开发。现代开发工具能提升产出速度，也让团队协作更顺畅。",
+            "今天下午我们在河边散步，看到很多人在放风筝，孩子们跑来跑去，非常热闹。",
+        ),
+        (
+            "ko",
+            "최신 개발 도구는 생산성을 높여줄 뿐만 아니라, 팀원 간의 원활한 협업을 가능하게 합니다.",
+            "최신 도구는 생산성을 높이고 팀원 간 협업도 원활하게 한다.",
+            "어제는 강가를 걸으며 연을 날리는 아이들을 한참 구경했다.",
+        ),
+    ],
+)
+def test_character_similarity_separates_rewrites_from_other_texts(
+    lang: str, original: str, rewrite: str, unrelated: str
+) -> None:
+    guard = SimilarityGuard()
+    guard._fallback_mode = True
+    assert guard.similarity(original, rewrite, lang) >= 0.75
+    assert guard.similarity(original, unrelated, lang) < 0.4

@@ -135,6 +135,7 @@ async def test_ollama_gets_a_bounded_context_and_must_not_truncate() -> None:
     assert res["text"] == CLEAN
     assert llm.requests[0]["options"]["num_ctx"] == 4096
     assert llm.requests[0]["truncate"] is False
+    assert llm.requests[0]["keep_alive"] == "0"
     assert 0 < llm.requests[0]["options"]["num_predict"] < 4096
 
 

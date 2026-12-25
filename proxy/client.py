@@ -27,11 +27,12 @@ class ProxySettings(BaseSettings):
 
     # Local mode: any OpenAI-compatible chat endpoint, used only for rewriting
     llm_base_url: str = "http://localhost:11434/v1"
-    llm_model: str = "qwen3.5:4b"
+    llm_model: str = "qwen3.5:4b-q4_K_M"
     llm_api_key: str = ""
-    # Ollama only: context size, and how long the model stays in memory after a call
+    # Ollama only. A loaded model caches every prompt it has seen (3 GB grew to 9 GB in about 50 calls),
+    # so unload it after each call.
     llm_context_tokens: int = 4096
-    llm_keep_alive: str = "1m"
+    llm_keep_alive: str = "0"
     # Every name except slop_heuristics needs the `worker` extra (PyTorch)
     local_detectors: str = "slop_heuristics"
 

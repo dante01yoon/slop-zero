@@ -17,7 +17,7 @@ class LocalProvider(ComputeProvider):
         llm_api_key: str = "",
         detectors: str = "slop_heuristics",
         llm_context_tokens: int = 4096,
-        llm_keep_alive: str = "1m",
+        llm_keep_alive: str = "0",
     ) -> None:
         # Imported here so remote-only users never construct the worker app
         from worker.api import create_app
