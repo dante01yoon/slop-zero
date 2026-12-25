@@ -65,7 +65,7 @@ Replace or drop these high-signal AI tells:
 
 A score is an editing signal. It does not prove who wrote a text, so never present it as proof of authorship.
 
-If the user asks for **exact scores (`%`)** or run the remote GCP Spot GPU pipeline (`https://github.com/dante01yoon/slop-zero`), use the `slop-zero` MCP tools when configured:
+If the user asks for **exact scores (`%`)** or wants to run the remote GCP Spot GPU pipeline (`https://github.com/dante01yoon/slop-zero`), use the `slop-zero` MCP tools when configured:
 
 1. `evaluate_ai_slop(text)` — checks `slop_heuristics` and `vanguard` (auto-wakes the Spot VM if stopped).
 2. `suggest_deslop_edits(text)` — returns concrete low-slop word/phrase swaps and structural issues.
