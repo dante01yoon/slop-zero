@@ -1,0 +1,116 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths: [".github/workflows/release.yml", "packaging/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        include:
+          - { os: macos-latest, target: aarch64-apple-darwin }
+          - { os: macos-latest, target: x86_64-apple-darwin }
+          - { os: ubuntu-22.04, target: x86_64-unknown-linux-gnu }
+          - { os: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu }
+          - { os: windows-latest, target: x86_64-pc-windows-msvc }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup target add ${{ matrix.target }}
+      - run: cargo build --release --locked --manifest-path rust/Cargo.toml --target ${{ matrix.target }}
+      - name: Package and smoke test
+        run: |
+          mkdir dist
+          bin=rust/target/${{ matrix.target }}/release/slop-zero
+          if [ "$RUNNER_OS" = Windows ]; then bin="$bin.exe"; fi
+          "$bin" analyze "Teams delve into caching." | grep delve
+          tar -czf dist/slop-zero-${{ matrix.target }}.tar.gz -C "$(dirname "$bin")" "$(basename "$bin")"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.target }}
+          path: dist/*
+
+  bundle:
+    name: MCP bundle
+    needs: build
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Assemble and smoke test
+        run: |
+          set -euo pipefail
+          mkdir -p b/server a x
+          tar -xzf dist/slop-zero-aarch64-apple-darwin.tar.gz -C a
+          tar -xzf dist/slop-zero-x86_64-apple-darwin.tar.gz -C x
+          lipo -create a/slop-zero x/slop-zero -output b/server/slop-zero
+          codesign --force --sign - b/server/slop-zero
+          tar -xzf dist/slop-zero-x86_64-unknown-linux-gnu.tar.gz -C x
+          mv x/slop-zero b/server/slop-zero-linux-x64
+          tar -xzf dist/slop-zero-x86_64-pc-windows-msvc.tar.gz -C b/server
+          cp packaging/manifest.json b/
+          cp LICENSE b/
+          npx -y @anthropic-ai/mcpb@2 pack b dist/slop-zero.mcpb
+          echo '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | b/server/slop-zero mcp | grep evaluate_ai_slop
+          (cd dist && shasum -a 256 * > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release
+          path: dist/*
+
+  publish:
+    name: Publish release and MCP Registry entry
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: bundle
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write # OIDC login to the MCP Registry
+    env:
+      MCP_PUBLISHER_VERSION: v1.8.28
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
+          path: dist
+      - name: Create the GitHub release
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* --verify-tag \
+            --title "slop-zero $GITHUB_REF_NAME" --notes-file "packaging/notes-$GITHUB_REF_NAME.md"
+      - uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
+      - name: Download and verify mcp-publisher
+        run: |
+          set -euo pipefail
+          archive=mcp-publisher_linux_amd64.tar.gz
+          base="https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}"
+          curl -fsSLO "$base/$archive"
+          curl -fsSLO "$base/$archive.sigstore.json"
+          cosign verify-blob --bundle "$archive.sigstore.json" \
+            --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/${MCP_PUBLISHER_VERSION}" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" "$archive"
+          tar xzf "$archive" mcp-publisher
+      - name: Publish to the MCP Registry
+        run: |
+          set -euo pipefail
+          sha=$(sha256sum dist/slop-zero.mcpb | cut -d' ' -f1)
+          jq --arg v "${GITHUB_REF_NAME#v}" --arg sha "$sha" \
+            --arg url "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/slop-zero.mcpb" \
+            '.version=$v | .packages[0].identifier=$url | .packages[0].fileSha256=$sha' \
+            packaging/server.json > server.json
+          ./mcp-publisher login github-oidc
+          ./mcp-publisher publish
