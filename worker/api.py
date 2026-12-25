@@ -82,7 +82,7 @@ def create_app(
         finally:
             await watchdog.stop()
 
-    app = FastAPI(title="slop-zero GPU Worker", version="0.1.0", lifespan=lifespan)
+    app = FastAPI(title="slop-zero GPU Worker", version="0.3.0", lifespan=lifespan)
 
     @app.exception_handler(httpx.HTTPError)
     async def llm_unavailable(_request: Request, exc: httpx.HTTPError) -> JSONResponse:

@@ -43,10 +43,10 @@ To check a file, run `slop-zero analyze "$(cat draft.md)"`.
 
 ## Use it from your coding agent
 
-**As an MCP server.** Put `slop-zero` on your `PATH`, then add it to Claude Code:
+**As an MCP server.** You need [`uv`](https://docs.astral.sh/uv/). No cloud account, GPU, or model is needed for scoring:
 
 ```bash
-claude mcp add slop-zero -- slop-zero mcp
+claude mcp add slop-zero -- uvx --from git+https://github.com/dante01yoon/slop-zero slop-zero-mcp
 ```
 
 For other MCP clients, use this configuration:
@@ -54,12 +54,17 @@ For other MCP clients, use this configuration:
 ```json
 {
   "mcpServers": {
-    "slop-zero": { "command": "slop-zero", "args": ["mcp"] }
+    "slop-zero": {
+      "command": "uvx",
+      "args": ["--from", "git+https://github.com/dante01yoon/slop-zero", "slop-zero-mcp"]
+    }
   }
 }
 ```
 
-Then ask your agent to check a draft with slop-zero. `evaluate_ai_slop` and `ui_highlights` work offline. `humanize_text` needs a [worker](#add-rewriting-and-model-based-detectors), and without one it waits 180 seconds before it returns an error.
+Then ask your agent to check a draft with slop-zero. To rewrite drafts too, [connect a model](#rewrite-on-your-own-machine).
+
+If you prefer a single binary, `slop-zero mcp` serves the offline checker over MCP. It does not rewrite.
 
 **As a skill.** The skill teaches an agent to write and edit English with fewer of these patterns. It needs no binary:
 
@@ -77,30 +82,44 @@ The score measures writing habits. It is not evidence of who wrote a text, so do
 
 The phrase lists are in [`rust/src/slop.rs`](rust/src/slop.rs) for English and in [`worker/core/locales.json`](worker/core/locales.json) for the other languages. If a rule flags good writing, [open an issue](https://github.com/dante01yoon/slop-zero/issues) with the sentence.
 
-## Add rewriting and model-based detectors
+## Rewrite on your own machine
 
-An optional Python worker adds three trained or statistical detectors and an LLM that rewrites flagged text. The documented setups need an NVIDIA GPU.
+The `uvx` server above runs in local mode when no cloud worker is configured. Rewriting calls a model that you choose. The default is [Ollama](https://ollama.com) with a 3.3 GB model:
+
+```bash
+ollama pull qwen3.5:4b-q4_K_M
+```
+
+Allow about 5 GB of free memory. On an Apple M4 Max, each of 12 short rewrites took 2 to 8 seconds. This small model sometimes adds a claim or an awkward sentence, so read the result before you use it.
+
+To use another model, set `LLM_BASE_URL`, `LLM_MODEL`, and `LLM_API_KEY` for any OpenAI-compatible endpoint. With a hosted endpoint, the text you rewrite goes to that host. Scoring stays on your machine.
+
+Local mode scores with phrase and rhythm rules only. A pass means that the text has few stock phrases, not that a person wrote it.
+
+## Add model-based detectors
+
+A worker adds trained detectors and can run a larger rewriting model. The documented setups need an NVIDIA GPU.
 
 > [!WARNING]
-> The worker's detectors often fail text that a person wrote, and the default English set does this most of the time in our unpublished tests. A fail does not mean that AI wrote the text. Use the marked phrases to edit, and ignore the verdict.
+> Do not treat any result as proof of who wrote a text. Expect about 2% of human-written English texts to fail. Human writing that AI polished is usually flagged, and some AI text passes.
 
-| | Offline checker | With a worker |
-| :--- | :---: | :---: |
-| Marked phrases, reasons, and fixes | Yes | Yes |
-| Before-and-after comparison | Yes | Yes |
-| Model-based detectors | No | Yes |
-| Rewriting (`humanize_text`, `rewrite_segment`) | No | Yes |
-| Needs a GPU | No | Yes |
+| | Binary | Local mode (`uvx`) | With a worker |
+| :--- | :---: | :---: | :---: |
+| Marked phrases, reasons, and fixes | Yes | Yes | Yes |
+| Rewriting | No | Yes, with your model | Yes |
+| Model-based detectors | No | No | Yes |
+| Needs a GPU | No | No | Yes |
 
-The worker's `slop_heuristics` score also considers sentence rhythm, so it differs from the offline score for the same text.
+The binary's score counts phrases only. Local mode and the worker also consider sentence rhythm, so their scores differ from the binary's.
 
-| `COMPUTE_PROVIDER` | Where the worker runs | Setup | Start and stop |
+| `COMPUTE_PROVIDER` | Where the Python server sends work | Setup | Start and stop |
 | :--- | :--- | :--- | :--- |
+| `local` | Its own process. This is the default when nothing else is configured | None | Not needed |
 | `http` | Your own machine or any host | [`docker/docker-compose.yml`](docker/docker-compose.yml) or [`railway.toml`](railway.toml) | Manual, or with webhooks |
 | `gcp` | GCP Spot VM (NVIDIA L4) | [`infra/terraform/`](infra/terraform/) | Automatic |
 | `aws` | AWS EC2 GPU instance | [`infra/aws-terraform/`](infra/aws-terraform/) | Automatic |
 
-The worker's HTTP API has been run end to end on an Apple M4 Max. **The GCP and AWS GPU deployments have not been tested end to end.**
+**The GCP and AWS GPU deployments have not been tested end to end.**
 
 <details>
 <summary><strong>Set up a worker on GCP</strong></summary>
@@ -129,7 +148,7 @@ These commands create resources that Google bills to you. We estimate $0.25 to $
    make install-proxy
    ```
 
-4. Point your MCP client at the Python proxy, which starts the VM when a tool needs it.
+4. Point your MCP client at the Python server in this folder, which starts the VM when a tool needs it.
 
    ```json
    {
@@ -197,13 +216,12 @@ Responses include character offsets, so an editor can highlight the text without
 
 | Detector | What it is |
 | :--- | :--- |
-| `slop_heuristics` | Phrase list, em-dash count, sentence-length variation, and repeated openers |
-| `desklib_deberta` | [`desklib/ai-text-detector-v1.01`](https://huggingface.co/desklib/ai-text-detector-v1.01), English |
-| `roberta_detector` | [`fakespot-ai/roberta-base-ai-text-detection-v1`](https://huggingface.co/fakespot-ai/roberta-base-ai-text-detection-v1), English |
+| `slop_heuristics` | Phrase list, em-dash count, sentence-length variation, and repeated openers. All languages |
+| `vanguard` | [`ShantanuT01/vanguard-ai-text-detector`](https://huggingface.co/ShantanuT01/vanguard-ai-text-detector), ModernBERT-large, English |
 | `aigc_detector_zh` | [`yuchuantian/AIGC_detector_zhv3`](https://huggingface.co/yuchuantian/AIGC_detector_zhv3), Chinese |
-| `fast_detectgpt` | Token predictability under `gpt2-medium`, or `Qwen/Qwen2.5-1.5B` for Korean and Spanish |
+| `fast_detectgpt` | Token predictability under `Qwen/Qwen2.5-1.5B`, Korean and Spanish |
 
-After each rewrite, the worker checks similarity to the original and confirms that code, URLs, and `preserve_terms` survived. Anything lost appears in `missing_terms` and fails the run.
+After each rewrite, the worker checks similarity to the original and confirms that code, URLs, `preserve_terms`, and numbers of two or more digits survived. Anything lost appears in `missing_terms` and fails the run.
 
 Set `rewriter` to `high_entropy_llm` (the default), `llm`, `dipper` (English only), or `lora`. No LoRA adapter has been trained yet. The scripts in [`train/`](train/README.md) are experimental.
 
@@ -215,23 +233,27 @@ The diagram shows the GCP setup. Its wake times are estimates.
 
 </details>
 
-## How well the worker does
+## How often the worker's detectors are wrong
 
-**Rewriting removes clichés. It does not reliably change what trained classifiers say, and those classifiers also fail human writing.** None of the three AI-written English samples passed every detector after a rewrite. A pass needs an average of 25% or less and no detector above 35%.
+The default English detectors changed in v0.3.0. This table compares the old and new defaults on two public data sets:
 
-| Sample | `slop_heuristics` | `desklib_deberta` | `roberta_detector` | `fast_detectgpt` | Similarity | Passed |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| AI blog post | 79.8 → 21.4 | 100.0 → 98.1 | 100.0 → 6.6 | 3.6 → 0.9 | 0.80 | No |
-| AI academic | 73.1 → 8.4 | 100.0 → 99.8 | 100.0 → 99.1 | 10.3 → 1.8 | 0.93 | No |
-| AI email | 51.6 → 0.0 | 100.0 → 67.0 | 100.0 → 99.5 | 5.2 → 1.4 | 0.83 | No |
-| Human baseline | 18.4 → 23.4 | 7.0 → 5.3 | 11.9 → 7.2 | 4.3 → 0.3 | 0.90 | Yes |
+| Texts that fail | Texts | Old default | New default |
+| :--- | :---: | :---: | :---: |
+| Human-written, comparison set | 280 | 82.1% | **0.7%** |
+| Human-written, second publisher | 644 | 64.6% | **0.5%** |
+| Human-written, second publisher without old literature | 338 | 62.7% | **0.9%** |
+| AI-written, comparison set | 280 | 98.2% | 90.7% |
+| AI-written, second publisher | 56 | 100% | 85.7% |
 
-Measured on 2026-12-21 with `gemma3:12b` in one run on an Apple M4 Max. To repeat it with a worker environment and Ollama running, use `uv run slop-zero-eval --samples eval/samples.jsonl`.
-
-- **One human sample is not a false-positive test.** It passed here, but the default English detectors often fail other human-written text.
-- **Commercial detectors still flag rewritten text.** Two rewrites of one post both scored 99.8% AI on Solvely, the same as the original ([original](assets/solvely-before.png), [first rewrite](assets/solvely-after.png), [second rewrite](assets/solvely-entropy-test.png)).
-- **`fast_detectgpt` did not separate AI from human text** on these English samples, so it pulls the average down.
+- **Plan for about 2% of human texts to fail, not 0.7%.** The threshold was set at that rate.
+- **AI-polished human writing is usually flagged.** `vanguard` flagged 78 of 91 essays that non-native English writers wrote and GPT-4 polished.
+- **AI text gets through.** On the second set, `vanguard` missed 6 of 12 Claude Opus 5 texts.
+- **Short texts are untested.** Neither set has texts under 60 words.
 - **Long documents are only partly scored.** The model-based detectors read the first 512 to 768 tokens.
+
+Measured on 2026-12-25. The [detector evaluation](docs/detector-evaluation.md) covers the data, the limits, and how to reproduce the numbers.
+
+**Rewriting is for clearer prose, not for passing detectors.** How often rewrites pass the new detectors has not been measured. In an earlier test, two rewrites of one post both scored 99.8% AI on Solvely, the same as the original ([original](assets/solvely-before.png), [first rewrite](assets/solvely-after.png), [second rewrite](assets/solvely-entropy-test.png)).
 
 In Korean, Chinese, and Spanish, the worker also flagged human writing. These are its false-positive rates on 60 human-written texts per language, measured on 2026-12-21 and separate from the texts used to set thresholds:
 
@@ -241,7 +263,7 @@ In Korean, Chinese, and Spanish, the worker also flagged human writing. These ar
 | Chinese | 5% | Chinese part of [M4GT](https://huggingface.co/datasets/Jinyan1/COLING_2025_MGT_multingual) |
 | Spanish | 17% | [AuTexTification 2023](https://huggingface.co/datasets/symanto/autextification2023) |
 
-Expect different rates on other genres. We have not measured a false-positive rate for the offline checker.
+Expect different rates on other genres. The binary's own score has no measured false-positive rate.
 
 ## Develop
 

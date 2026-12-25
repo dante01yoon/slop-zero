@@ -1,6 +1,6 @@
 [project]
 name = "slop-zero"
-version = "0.1.0"
+version = "0.3.0"
 description = "AI-slop evaluator and rewriter over MCP and HTTP, run locally or on an on-demand GPU VM"
 readme = "README.md"
 license = { text = "MIT" }
