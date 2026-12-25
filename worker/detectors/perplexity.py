@@ -20,7 +20,7 @@ class PerplexityGateDetector(BaseDetector):
 
     name = "perplexity_gate"
 
-    def __init__(self, model_id: str = "gpt2-medium", max_length: int = 768) -> None:
+    def __init__(self, model_id: str = "openai-community/gpt2-medium", max_length: int = 768) -> None:
         self.model_id = model_id
         self.max_length = max_length
         self._tokenizer: Any = None

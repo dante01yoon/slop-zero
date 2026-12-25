@@ -18,8 +18,8 @@ class WorkerSettings(BaseSettings):
     lora_model: str = ""
 
     # Comma-separated list of detector names to load
-    enabled_detectors: str = "slop_heuristics,desklib_deberta,roberta_detector,aigc_detector_zh,fast_detectgpt,perplexity_gate"
-    fast_detectgpt_model: str = "gpt2-medium"
+    enabled_detectors: str = "slop_heuristics,vanguard,aigc_detector_zh,fast_detectgpt"
+    perplexity_model: str = "openai-community/gpt2-medium"
     similarity_model: str = "sentence-transformers/all-MiniLM-L6-v2"
     # Used for ko/zh/es only, and loaded on the first request in one of those languages
     fast_detectgpt_multilingual_model: str = "Qwen/Qwen2.5-1.5B"

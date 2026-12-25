@@ -10,7 +10,8 @@ from worker.detectors.hf_classifiers import _pick_device
 
 logger = logging.getLogger(__name__)
 
-# Curvature that maps to 50% AI. ko/es are fitted to Qwen2.5-1.5B; see "Languages" in README.md
+# Curvature that maps to 50% AI. Fitted to Qwen2.5-1.5B; see "Languages" in README.md.
+# "en" (gpt2-medium) is kept only so eval/false_positives.py can reproduce the old default
 CURVATURE_MIDPOINT: dict[Lang, float] = {"en": 1.75, "ko": 2.3, "es": 1.25}
 
 
@@ -23,45 +24,38 @@ class FastDetectGPTDetector(BaseDetector):
     """
 
     name = "fast_detectgpt"
-    # Chinese is left out: curvature barely separates human from AI text there (AUROC 0.73)
-    languages = frozenset(CURVATURE_MIDPOINT)
+    # Chinese: curvature barely separates human from AI text (AUROC 0.73).
+    # English: gpt2-medium flagged 74% of human texts (docs/detector-evaluation.md).
+    languages = frozenset({"ko", "es"})
 
     def __init__(
         self,
-        model_id: str = "gpt2-medium",
+        model_id: str = "Qwen/Qwen2.5-1.5B",
         max_length: int = 768,
-        multilingual_model_id: str = "Qwen/Qwen2.5-1.5B",
     ) -> None:
         self.model_id = model_id
-        self.multilingual_model_id = multilingual_model_id
         self.max_length = max_length
-        self._backbones: dict[str, tuple[Any, Any]] = {}
+        self._tokenizer: Any = None
+        self._model: Any = None
         self._device: str = "cpu"
 
-    def load(self, lang: Lang = "en") -> None:
-        model_id = self._model_id_for(lang)
-        if model_id in self._backbones:
+    def load(self) -> None:
+        if self._model is not None:
             return
         from transformers import AutoModelForCausalLM, AutoTokenizer
 
         self._device = _pick_device()
-        logger.info("Loading Fast-DetectGPT backbone %s on %s", model_id, self._device)
-        tokenizer = AutoTokenizer.from_pretrained(model_id)
-        model = AutoModelForCausalLM.from_pretrained(model_id, torch_dtype="auto")
-        model.to(self._device)
-        model.eval()
-        self._backbones[model_id] = (tokenizer, model)
+        logger.info("Loading Fast-DetectGPT backbone %s on %s", self.model_id, self._device)
+        self._tokenizer = AutoTokenizer.from_pretrained(self.model_id)
+        self._model = AutoModelForCausalLM.from_pretrained(self.model_id, torch_dtype="auto")
+        self._model.to(self._device)
+        self._model.eval()
 
-    def _model_id_for(self, lang: Lang) -> str:
-        return self.model_id if lang == "en" else self.multilingual_model_id
-
-    def score(self, text: str, threshold_pct: float = 35.0, lang: Lang = "en") -> DetectorResult:
+    def score(self, text: str, threshold_pct: float = 35.0, lang: Lang = "ko") -> DetectorResult:
         import torch
 
-        self.load(lang)
-        model_id = self._model_id_for(lang)
-        tokenizer, model = self._backbones[model_id]
-        encoded = tokenizer(
+        self.load()
+        encoded = self._tokenizer(
             text,
             truncation=True,
             max_length=self.max_length,
@@ -74,12 +68,12 @@ class FastDetectGPTDetector(BaseDetector):
                 name=self.name,
                 ai_pct=50.0,
                 passed=50.0 < threshold_pct,
-                details={"model": model_id, "note": "too_short_for_curvature"},
+                details={"model": self.model_id, "note": "too_short_for_curvature"},
                 feedback=[],
             )
 
         with torch.no_grad():
-            logits = model(**encoded).logits[:, :-1, :].float()
+            logits = self._model(**encoded).logits[:, :-1, :].float()
             labels = input_ids[:, 1:].unsqueeze(-1)
             log_probs = torch.log_softmax(logits, dim=-1)
             probs = torch.softmax(logits, dim=-1)
@@ -111,7 +105,7 @@ class FastDetectGPTDetector(BaseDetector):
             ai_pct=ai_pct,
             passed=ai_pct < threshold_pct,
             details={
-                "model": model_id,
+                "model": self.model_id,
                 "device": self._device,
                 "curvature": round(curvature, 3),
             },

@@ -48,7 +48,7 @@ def create_app(
 
     det_ensemble = ensemble or DetectorEnsemble.from_names(
         cfg.enabled_detector_list,
-        fast_detectgpt_model=cfg.fast_detectgpt_model,
+        perplexity_model=cfg.perplexity_model,
         fast_detectgpt_multilingual_model=cfg.fast_detectgpt_multilingual_model,
         preload=False,
     )

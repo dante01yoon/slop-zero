@@ -11,7 +11,7 @@ Produce grounded, natural English prose that avoids AI-generated cadence, clich�
 
 - Writing a new English blog post, README, essay, email, or social post that should sound genuinely human.
 - Rewriting an AI draft or reference draft to remove AI slop, restructure sentences, and lower similarity/overlap.
-- Verifying an English draft against multi-detector AI scores (`desklib_deberta`, `roberta_detector`, `fast_detectgpt`, `slop_heuristics`) via the `slop-zero` MCP server.
+- Checking an English draft for remaining slop with scores (`slop_heuristics`, `vanguard`) via the `slop-zero` MCP server.
 
 ---
 
@@ -63,9 +63,11 @@ Replace or drop these high-signal AI tells:
 
 ## Optional: Quantitative Multi-Detector Verification (`slop-zero` MCP)
 
-If the user asks to **verify exact AI detector percentages (`%`)** or run the remote GCP Spot GPU pipeline (`https://github.com/dante01yoon/slop-zero`), use the `slop-zero` MCP tools when configured:
+A score is an editing signal. It does not prove who wrote a text, so never present it as proof of authorship.
 
-1. `evaluate_ai_slop(text)` — checks `desklib_deberta`, `roberta_detector`, `fast_detectgpt`, and `slop_heuristics` (auto-wakes the Spot VM if stopped).
+If the user asks for **exact scores (`%`)** or wants to run the remote GCP Spot GPU pipeline (`https://github.com/dante01yoon/slop-zero`), use the `slop-zero` MCP tools when configured:
+
+1. `evaluate_ai_slop(text)` — checks `slop_heuristics` and `vanguard` (auto-wakes the Spot VM if stopped).
 2. `suggest_deslop_edits(text)` — returns concrete low-slop word/phrase swaps and structural issues.
 3. `humanize_text(text, mode="natural", intensity="aggressive", restructure=True, min_similarity=0.75, max_similarity=0.82, max_lexical_overlap=0.15)` — runs the 2-stage Deconstruct → Rebuild loop with detector feedback and similarity/overlap guards.
 4. `stop_worker()` — immediately stops the GCP Spot VM after batch work to keep GPU billing at `$0/hr` (otherwise auto-shuts down after 10 min idle).
