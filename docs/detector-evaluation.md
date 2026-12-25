@@ -7,8 +7,9 @@ Measured on 2026-12-25 on an Apple M4 Max (36 GB, PyTorch on the Apple GPU). The
 | Default set | Human texts failed | AI texts failed | Essays by non-native writers failed |
 | :--- | :---: | :---: | :---: |
 | Before: `slop_heuristics`, `desklib_deberta`, `roberta_detector`, `fast_detectgpt` | 230/280 (82.1%) | 275/280 (98.2%) | 16/20 |
-| After: `slop_heuristics`, `vanguard` | @NEWTEST@ |
-| After, on a second publisher's data | @NEWEXT@ |
+| After: `slop_heuristics`, `vanguard` | 2/280 (0.7%) | 254/280 (90.7%) | 0/20 |
+| Before, on a second publisher's data | 416/644 (64.6%) | 56/56 (100%) | - |
+| After, on a second publisher's data | 3/644 (0.5%) | 48/56 (85.7%) | - |
 
 A text fails when any detector scores above 35% or the average is above 25%. A single detector flags a text at 35% or more.
 
@@ -38,7 +39,38 @@ The `test` split chose the model, so its numbers favor Vanguard a little. The `e
 
 ## All detectors
 
-@TABLES@
+### Split: calibration
+
+| Detector | AUROC | Human flagged | AI flagged | TOEFL essays flagged |
+| :--- | :---: | :---: | :---: | :---: |
+| slop_heuristics | - | 2/1346 (0.1%) | - | 0/71 (0.0%) |
+| vanguard | - | 27/1346 (2.0%) | - | 3/71 (4.2%) |
+| **new default** | - | 29/1346 (2.2%) | - | 3/71 (4.2%) |
+
+### Split: test
+
+| Detector | AUROC | Human flagged | AI flagged | TOEFL essays flagged |
+| :--- | :---: | :---: | :---: | :---: |
+| desklib_deberta | 0.955 | 52/280 (18.6%) | 250/280 (89.3%) | 8/20 (40.0%) |
+| fast_detectgpt | 0.645 | 207/280 (73.9%) | 212/280 (75.7%) | 12/20 (60.0%) |
+| perplexity_gate | 0.655 | 243/280 (86.8%) | 261/280 (93.2%) | 18/20 (90.0%) |
+| roberta_detector | 0.934 | 79/280 (28.2%) | 259/280 (92.5%) | 12/20 (60.0%) |
+| slop_heuristics | 0.772 | 0/280 (0.0%) | 16/280 (5.7%) | 0/20 (0.0%) |
+| vanguard | 0.991 | 2/280 (0.7%) | 252/280 (90.0%) | 0/20 (0.0%) |
+| **old .env.example default** | - | 230/280 (82.1%) | 275/280 (98.2%) | 16/20 (80.0%) |
+| **new default** | - | 2/280 (0.7%) | 254/280 (90.7%) | 0/20 (0.0%) |
+
+### Split: external
+
+| Detector | AUROC | Human flagged | AI flagged | TOEFL essays flagged |
+| :--- | :---: | :---: | :---: | :---: |
+| desklib_deberta | 0.979 | 77/644 (12.0%) | 54/56 (96.4%) | - |
+| fast_detectgpt | 0.532 | 310/644 (48.1%) | 31/56 (55.4%) | - |
+| roberta_detector | 0.950 | 227/644 (35.2%) | 54/56 (96.4%) | - |
+| slop_heuristics | 0.879 | 2/644 (0.3%) | 2/56 (3.6%) | - |
+| vanguard | 0.985 | 1/644 (0.2%) | 48/56 (85.7%) | - |
+| **old .env.example default** | - | 416/644 (64.6%) | 56/56 (100.0%) | - |
+| **new default** | - | 3/644 (0.5%) | 48/56 (85.7%) | - |
 
 `fast_detectgpt` on English uses `gpt2-medium`, the old default. It now runs only for Korean and Spanish, with a different model. `perplexity_gate` was on in `worker/config.py` but not in `.env.example`.
 
