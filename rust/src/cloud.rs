@@ -120,6 +120,9 @@ impl CloudConfig {
     }
 
     pub async fn wake_and_wait(&self) -> Result<WorkerInfo, String> {
+        if self.provider == "local" {
+            return Err("No worker is configured. Set WORKER_BASE_URL, GCP_PROJECT_ID, or AWS_INSTANCE_ID, or use the Python slop-zero-mcp server, which can rewrite through a local or hosted LLM.".to_string());
+        }
         let mut info = self.describe().await?;
         if info.status != "RUNNING" && info.status != "STARTING" {
             info = self.start().await?;
@@ -139,9 +142,6 @@ impl CloudConfig {
     }
 
     pub async fn post_worker(&self, path: &str, body: Value) -> Result<Value, String> {
-        if self.provider == "local" {
-            return Err("Rewriting needs a worker. Set WORKER_BASE_URL, GCP_PROJECT_ID, or AWS_INSTANCE_ID, or use the Python slop-zero-mcp server, which can rewrite through a local or hosted LLM.".to_string());
-        }
         let info = self.wake_and_wait().await?;
         let base = info
             .endpoint_url
