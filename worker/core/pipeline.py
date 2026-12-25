@@ -147,6 +147,9 @@ class HumanizeResponse(BaseModel):
     passed: bool
     iterations_used: int
     semantic_similarity: float
+    similarity_method: Literal["embedding", "lexical"] = Field(
+        description="lexical = shared-word cosine, used when no embedding model is installed"
+    )
     lexical_overlap: float
     within_similarity_band: bool
     missing_terms: list[str]
@@ -167,6 +170,7 @@ class RewriteSegmentRequest(BaseModel):
 class RewriteSegmentResponse(BaseModel):
     text: str
     semantic_similarity: float
+    similarity_method: Literal["embedding", "lexical"]
     missing_terms: list[str]
     before: EnsembleReport
     after: EnsembleReport
@@ -226,6 +230,7 @@ class HumanizerPipeline:
                 passed=True,
                 iterations_used=0,
                 semantic_similarity=1.0,
+                similarity_method=self.similarity.method,
                 lexical_overlap=1.0,
                 within_similarity_band=True,
                 missing_terms=[],
@@ -379,6 +384,7 @@ class HumanizerPipeline:
             passed=best_report.passed and best_in_band and not best_missing,
             iterations_used=iterations_used,
             semantic_similarity=best_sim,
+            similarity_method=self.similarity.method,
             lexical_overlap=best_overlap,
             within_similarity_band=best_in_band,
             missing_terms=best_missing,
@@ -406,6 +412,7 @@ class HumanizerPipeline:
         return RewriteSegmentResponse(
             text=restored,
             semantic_similarity=sim,
+            similarity_method=self.similarity.method,
             missing_terms=locked.verify_preserved(restored, req.preserve_terms),
             before=before_report,
             after=after_report,

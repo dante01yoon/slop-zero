@@ -5,7 +5,9 @@ import logging
 from contextlib import asynccontextmanager
 from typing import Any
 
-from fastapi import Depends, FastAPI, Header, HTTPException
+import httpx
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from worker.config import WorkerSettings
@@ -86,6 +88,12 @@ def create_app(
             await watchdog.stop()
 
     app = FastAPI(title="slop-zero GPU Worker", version="0.1.0", lifespan=lifespan)
+
+    @app.exception_handler(httpx.HTTPError)
+    async def llm_unavailable(_request: Request, exc: httpx.HTTPError) -> JSONResponse:
+        body = f": {exc.response.text[:500]}" if isinstance(exc, httpx.HTTPStatusError) else ""
+        detail = f"LLM endpoint {cfg.ollama_base_url} ({cfg.ollama_model}) failed: {exc!r}{body}"
+        return JSONResponse(status_code=502, content={"detail": detail})
 
     def verify_auth(authorization: str | None = Header(default=None)) -> None:
         if not cfg.slop_zero_api_key:

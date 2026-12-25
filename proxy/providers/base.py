@@ -4,6 +4,8 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from typing import Any
 
+import httpx
+
 
 class ProviderError(RuntimeError):
     """Raised when a cloud compute provider operation fails."""
@@ -27,6 +29,8 @@ class ComputeProvider(ABC):
     """
 
     name: str
+    # None means a normal network connection to `endpoint_url`
+    transport: httpx.AsyncBaseTransport | None = None
 
     @abstractmethod
     async def describe(self) -> WorkerInstanceInfo:

@@ -9,6 +9,15 @@ PLACEHOLDER_RE = re.compile(r"\s*(__LOCK_\d+__)")
 # Korean and Chinese text often follows a URL without a space
 URL_RE = re.compile(r"https?://[^\s)\]>\"'\u3000-\u9fff\uac00-\ud7a3\uff00-\uffef]+")
 
+# Single digits are skipped because editors often spell them out. Letters may follow (80GB) but not precede (GPT4)
+_NUMBER_RE = re.compile(r"(?<![\w.,])\d[\d.,]*\d")
+_THOUSANDS_RE = re.compile(r"[.,](?=\d{3}(?!\d))")
+
+
+def _numbers(text: str) -> dict[str, str]:
+    """Map each multi-digit number, without thousands separators, to how the text writes it."""
+    return {_THOUSANDS_RE.sub("", m): m for m in _NUMBER_RE.findall(text)}
+
 
 @dataclass
 class LockedText:
@@ -34,7 +43,9 @@ class LockedText:
         for original in dict.fromkeys(self.tokens.values()):
             if rewritten.count(original) < source.count(original):
                 missing.append(original)
-        return missing
+        kept = _numbers(rewritten)
+        missing.extend(shown for number, shown in _numbers(self.text).items() if number not in kept)
+        return list(dict.fromkeys(missing))
 
 
 def lock_segments(text: str, preserve_terms: list[str] | None = None) -> LockedText:

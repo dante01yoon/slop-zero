@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 import math
 from collections import Counter
-from typing import Any
+from typing import Any, Literal
 
 from worker.core.language import TOKEN_RE, Lang
 
@@ -32,6 +32,10 @@ class SimilarityGuard:
         self.multilingual_model_id = multilingual_model_id
         self._models: dict[str, Any] = {}
         self._fallback_mode: bool = False
+
+    @property
+    def method(self) -> Literal["embedding", "lexical"]:
+        return "lexical" if self._fallback_mode else "embedding"
 
     def load(self, lang: Lang = "en") -> None:
         model_id = self.model_id if lang == "en" else self.multilingual_model_id
