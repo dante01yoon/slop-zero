@@ -209,6 +209,8 @@ Set `rewriter` to `high_entropy_llm` (the default), `llm`, `dipper` (English onl
 
 To add a cloud provider, subclass `ComputeProvider` in [`proxy/providers/base.py`](proxy/providers/base.py) and register it in `proxy/client.py`.
 
+The diagram shows the GCP setup. Its wake times are estimates.
+
 ![Diagram of the MCP proxy, the GPU worker, and its detectors](assets/architecture.jpg)
 
 </details>
