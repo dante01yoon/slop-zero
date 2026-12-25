@@ -13,16 +13,9 @@ class OpenAILLMRewriter(BaseRewriter):
     to perturb RLHF token probability distributions.
     """
 
-    def __init__(
-        self,
-        base_url: str,
-        model: str,
-        api_key: str = "ollama",
-        timeout_seconds: float = 120.0,
-        high_entropy: bool = False,
-    ) -> None:
+    def __init__(self, client: LLMClient, high_entropy: bool = False) -> None:
         self.name = "high_entropy_llm" if high_entropy else "llm"
-        self.client = LLMClient(base_url, model, api_key, timeout_seconds)
+        self.client = client
         self.high_entropy = high_entropy
 
     async def rewrite(

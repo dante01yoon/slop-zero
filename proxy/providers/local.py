@@ -11,7 +11,13 @@ class LocalProvider(ComputeProvider):
     name = "local"
 
     def __init__(
-        self, llm_base_url: str, llm_model: str, llm_api_key: str = "", detectors: str = "slop_heuristics"
+        self,
+        llm_base_url: str,
+        llm_model: str,
+        llm_api_key: str = "",
+        detectors: str = "slop_heuristics",
+        llm_context_tokens: int = 4096,
+        llm_keep_alive: str = "1m",
     ) -> None:
         # Imported here so remote-only users never construct the worker app
         from worker.api import create_app
@@ -25,6 +31,8 @@ class LocalProvider(ComputeProvider):
                 ollama_base_url=llm_base_url,
                 ollama_model=llm_model,
                 ollama_api_key=llm_api_key,
+                llm_context_tokens=llm_context_tokens,
+                llm_keep_alive=llm_keep_alive,
                 enabled_detectors=detectors,
                 idle_shutdown_minutes=0,
             ),

@@ -24,7 +24,7 @@ from worker.core.pipeline import (
 )
 from worker.core.similarity import SimilarityGuard
 from worker.detectors.ensemble import DetectorEnsemble, EnsembleReport
-from worker.rewriters.registry import build_rewriters
+from worker.rewriters.registry import build_llm_client, build_rewriters
 from worker.watchdog import IdleWatchdog
 
 logger = logging.getLogger(__name__)
@@ -57,12 +57,7 @@ def create_app(
     sim_guard = similarity or SimilarityGuard(
         cfg.similarity_model, cfg.similarity_multilingual_model
     )
-    llm_client = llm or LLMClient(
-        base_url=cfg.ollama_base_url,
-        model=cfg.ollama_model,
-        api_key=cfg.ollama_api_key,
-        timeout_seconds=cfg.llm_timeout_seconds,
-    )
+    llm_client = llm or build_llm_client(cfg)
     rewriters = build_rewriters(cfg)
     pipeline = HumanizerPipeline(
         llm=llm_client,

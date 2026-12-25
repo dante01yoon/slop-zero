@@ -23,14 +23,27 @@ CLEAN = (
 class FakeLLMServer:
     """Answers /chat/completions with canned replies; rejects sampling parameters when `strict`."""
 
-    def __init__(self, replies: list[str], strict: bool = False, finish_reason: str = "stop") -> None:
+    def __init__(self, replies: list[str], strict: bool = False, finish_reason: str = "stop", ollama: bool = False) -> None:
         self.requests: list[dict] = []
         outer = self
 
         class Handler(BaseHTTPRequestHandler):
+            def do_GET(self) -> None:
+                # Hosted endpoints may answer unknown paths with a 200 web page
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json" if ollama else "text/html")
+                self.end_headers()
+                self.wfile.write(b'{"version": "0.0"}' if ollama else b"<html>version</html>")
+
             def do_POST(self) -> None:
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
                 outer.requests.append(body)
+                if self.path == "/api/chat":
+                    message = {"message": {"content": replies.pop(0)}, "done_reason": finish_reason}
+                    self.send_response(200)
+                    self.end_headers()
+                    self.wfile.write(json.dumps(message).encode())
+                    return
                 rejected = strict and "temperature" in body
                 reply = {} if rejected else {
                     "choices": [{"message": {"content": replies.pop(0)}, "finish_reason": finish_reason}]
@@ -110,6 +123,18 @@ async def test_a_rewrite_that_drops_a_number_is_discarded_and_retried() -> None:
 )
 def test_numbers_must_survive(source: str, rewrite: str, missing: list[str]) -> None:
     assert lock_segments(source).verify_preserved(rewrite, []) == missing
+
+
+async def test_ollama_gets_a_bounded_context_and_must_not_truncate() -> None:
+    llm = FakeLLMServer([CLEAN], ollama=True)
+
+    res = await _client(llm_base_url=llm.url).post_json(
+        "/v1/humanize", {"text": SLOP, "min_similarity": 0.3, "max_lexical_overlap": 0.5}
+    )
+
+    assert res["text"] == CLEAN
+    assert llm.requests[0]["options"]["num_ctx"] == 4096
+    assert llm.requests[0]["truncate"] is False
 
 
 async def test_unreachable_or_truncating_llm_is_reported_not_returned() -> None:
