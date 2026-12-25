@@ -148,7 +148,7 @@ class HumanizeResponse(BaseModel):
     iterations_used: int
     semantic_similarity: float
     similarity_method: Literal["embedding", "lexical"] = Field(
-        description="lexical = shared-word cosine, used when no embedding model is installed"
+        description="lexical = character n-gram overlap, used when no embedding model is installed"
     )
     lexical_overlap: float
     within_similarity_band: bool
