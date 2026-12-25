@@ -60,7 +60,7 @@ variable "ollama_model" {
 variable "enabled_detectors" {
   description = "Comma-separated detectors enabled on the GPU worker"
   type        = string
-  default     = "slop_heuristics,desklib_deberta,roberta_detector,aigc_detector_zh,fast_detectgpt"
+  default     = "slop_heuristics,vanguard,aigc_detector_zh,fast_detectgpt"
 }
 
 variable "idle_shutdown_minutes" {

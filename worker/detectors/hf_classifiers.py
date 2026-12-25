@@ -133,6 +133,9 @@ class RobertaAIDetector(BaseDetector):
                 self._ai_label_idx = int(idx)
                 break
 
+    def _ai_probability(self, logits: Any) -> float:
+        return logits.softmax(dim=-1)[self._ai_label_idx].item()
+
     def score(self, text: str, threshold_pct: float = 35.0, lang: Lang = "en") -> DetectorResult:
         import torch
 
@@ -146,14 +149,13 @@ class RobertaAIDetector(BaseDetector):
 
         with torch.no_grad():
             logits = self._model(**encoded).logits
-            probs = torch.softmax(logits, dim=-1).squeeze(0)
-            ai_prob = probs[self._ai_label_idx].item()
+            ai_prob = self._ai_probability(logits[0].float())
 
         ai_pct = round(float(ai_prob) * 100.0, 2)
         feedback = []
         if ai_pct >= threshold_pct:
             feedback.append(
-                "RoBERTa classifier flagged AI-like transitions and tone; break symmetrical paragraph structures and avoid generic summaries."
+                "Classifier flagged AI-like transitions and tone; break symmetrical paragraph structures and avoid generic summaries."
             )
         return DetectorResult(
             name=self.name,
@@ -162,6 +164,18 @@ class RobertaAIDetector(BaseDetector):
             details={"model": self.model_id, "device": self._device},
             feedback=feedback,
         )
+
+
+class VanguardDetector(RobertaAIDetector):
+    """ModernBERT-large English detector with a single AI logit."""
+
+    name = "vanguard"
+    model_id = "ShantanuT01/vanguard-ai-text-detector"
+    # The raw model flags a third of human texts at 35%. See docs/detector-evaluation.md
+    logit_offset = 6.49
+
+    def _ai_probability(self, logits: Any) -> float:
+        return (logits[0] - self.logit_offset).sigmoid().item()
 
 
 class ChineseAIGCDetector(RobertaAIDetector):

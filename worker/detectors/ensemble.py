@@ -12,6 +12,7 @@ from worker.detectors.hf_classifiers import (
     ChineseAIGCDetector,
     DesklibDebertaDetector,
     RobertaAIDetector,
+    VanguardDetector,
 )
 from worker.detectors.perplexity import PerplexityGateDetector
 from worker.detectors.slop_heuristics import SlopHeuristicsDetector
@@ -46,7 +47,7 @@ class DetectorEnsemble:
     def from_names(
         cls,
         names: list[str],
-        fast_detectgpt_model: str = "gpt2-medium",
+        perplexity_model: str = "openai-community/gpt2-medium",
         fast_detectgpt_multilingual_model: str = "Qwen/Qwen2.5-1.5B",
         preload: bool = False,
     ) -> DetectorEnsemble:
@@ -55,11 +56,9 @@ class DetectorEnsemble:
             "desklib_deberta": DesklibDebertaDetector(),
             "roberta_detector": RobertaAIDetector(),
             "aigc_detector_zh": ChineseAIGCDetector(),
-            "fast_detectgpt": FastDetectGPTDetector(
-                model_id=fast_detectgpt_model,
-                multilingual_model_id=fast_detectgpt_multilingual_model,
-            ),
-            "perplexity_gate": PerplexityGateDetector(model_id=fast_detectgpt_model),
+            "vanguard": VanguardDetector(),
+            "fast_detectgpt": FastDetectGPTDetector(model_id=fast_detectgpt_multilingual_model),
+            "perplexity_gate": PerplexityGateDetector(model_id=perplexity_model),
         }
         chosen: list[BaseDetector] = []
         for name in names:
