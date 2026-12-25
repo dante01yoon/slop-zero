@@ -11,6 +11,9 @@ class WorkerSettings(BaseSettings):
     ollama_model: str = "gemma3:12b"
     ollama_api_key: str = "ollama"
     llm_timeout_seconds: float = 120.0
+    # Above 0, limits the context an Ollama server allocates; 0 leaves the server default
+    llm_context_tokens: int = 0
+    llm_keep_alive: str = "0"
 
     # Pluggable rewriter backends: llm | high_entropy_llm | dipper | lora
     default_rewriter: str = "high_entropy_llm"

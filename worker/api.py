@@ -5,14 +5,16 @@ import logging
 from contextlib import asynccontextmanager
 from typing import Any
 
-from fastapi import Depends, FastAPI, Header, HTTPException
+import httpx
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from worker.config import WorkerSettings
 from worker.config import settings as default_settings
 from worker.core.deslop import DeslopPlan, build_deslop_plan
 from worker.core.language import LangOption, detect_language
-from worker.core.llm import LLMClient
+from worker.core.llm import LLMClient, TextTooLongError
 from worker.core.pipeline import (
     HumanizeRequest,
     HumanizeResponse,
@@ -22,7 +24,7 @@ from worker.core.pipeline import (
 )
 from worker.core.similarity import SimilarityGuard
 from worker.detectors.ensemble import DetectorEnsemble, EnsembleReport
-from worker.rewriters.registry import build_rewriters
+from worker.rewriters.registry import build_llm_client, build_rewriters
 from worker.watchdog import IdleWatchdog
 
 logger = logging.getLogger(__name__)
@@ -55,12 +57,7 @@ def create_app(
     sim_guard = similarity or SimilarityGuard(
         cfg.similarity_model, cfg.similarity_multilingual_model
     )
-    llm_client = llm or LLMClient(
-        base_url=cfg.ollama_base_url,
-        model=cfg.ollama_model,
-        api_key=cfg.ollama_api_key,
-        timeout_seconds=cfg.llm_timeout_seconds,
-    )
+    llm_client = llm or build_llm_client(cfg)
     rewriters = build_rewriters(cfg)
     pipeline = HumanizerPipeline(
         llm=llm_client,
@@ -86,6 +83,16 @@ def create_app(
             await watchdog.stop()
 
     app = FastAPI(title="slop-zero GPU Worker", version="0.1.0", lifespan=lifespan)
+
+    @app.exception_handler(httpx.HTTPError)
+    async def llm_unavailable(_request: Request, exc: httpx.HTTPError) -> JSONResponse:
+        body = f": {exc.response.text[:500]}" if isinstance(exc, httpx.HTTPStatusError) else ""
+        detail = f"LLM endpoint {cfg.ollama_base_url} ({cfg.ollama_model}) failed: {exc!r}{body}"
+        return JSONResponse(status_code=502, content={"detail": detail})
+
+    @app.exception_handler(TextTooLongError)
+    async def text_too_long(_request: Request, exc: TextTooLongError) -> JSONResponse:
+        return JSONResponse(status_code=413, content={"detail": str(exc)})
 
     def verify_auth(authorization: str | None = Header(default=None)) -> None:
         if not cfg.slop_zero_api_key:

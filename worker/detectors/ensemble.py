@@ -19,6 +19,11 @@ from worker.detectors.slop_heuristics import SlopHeuristicsDetector
 
 logger = logging.getLogger(__name__)
 
+STYLE_ONLY_NOTE = (
+    "Only slop_heuristics ran. It counts stock phrases, dashes, and sentence rhythm. "
+    "A pass means the text has few of them, not that a person wrote it."
+)
+
 
 class EnsembleReport(BaseModel):
     lang: Lang
@@ -31,6 +36,7 @@ class EnsembleReport(BaseModel):
     short_text_warning: bool
     detectors: dict[str, DetectorResult] = Field(default_factory=dict)
     feedback: list[str] = Field(default_factory=list)
+    note: str | None = Field(default=None, description="How far to trust `passed` for this run")
     slop_spans: list[SlopSpan] = Field(
         default_factory=list,
         description="Exact character-offset spans flagged as AI slop for red UI highlighting",
@@ -111,5 +117,6 @@ class DetectorEnsemble:
             short_text_warning=word_count < 100,
             detectors=results,
             feedback=deduped_feedback,
+            note=STYLE_ONLY_NOTE if set(results) == {"slop_heuristics"} else None,
             slop_spans=find_slop_spans(text, lang),
         )

@@ -12,10 +12,11 @@ from proxy.providers import (
     ComputeProvider,
     GCPComputeProvider,
     HTTPStaticProvider,
+    LocalProvider,
     WorkerInstanceInfo,
 )
 
-ProviderName = Literal["auto", "gcp", "aws", "http"]
+ProviderName = Literal["auto", "gcp", "aws", "http", "local"]
 
 
 class ProxySettings(BaseSettings):
@@ -23,6 +24,17 @@ class ProxySettings(BaseSettings):
 
     slop_zero_api_key: str = ""
     compute_provider: ProviderName = "auto"
+
+    # Local mode: any OpenAI-compatible chat endpoint, used only for rewriting
+    llm_base_url: str = "http://localhost:11434/v1"
+    llm_model: str = "qwen3.5:4b-q4_K_M"
+    llm_api_key: str = ""
+    # Ollama only. A loaded model caches every prompt it has seen (3 GB grew to 9 GB in about 50 calls),
+    # so unload it after each call.
+    llm_context_tokens: int = 4096
+    llm_keep_alive: str = "0"
+    # Every name except slop_heuristics needs the `worker` extra (PyTorch)
+    local_detectors: str = "slop_heuristics"
 
     # Generic / Railway / RunPod / Tailscale / self-hosted HTTP endpoint
     worker_base_url: str = ""
@@ -56,10 +68,17 @@ def build_provider(settings: ProxySettings) -> ComputeProvider:
         elif settings.worker_base_url:
             choice = "http"
         else:
-            raise RuntimeError(
-                "No compute provider configured. Set COMPUTE_PROVIDER and one of: "
-                "GCP_PROJECT_ID (gcp), AWS_INSTANCE_ID (aws), or WORKER_BASE_URL (http/Railway)."
-            )
+            choice = "local"
+
+    if choice == "local":
+        return LocalProvider(
+            llm_base_url=settings.llm_base_url,
+            llm_model=settings.llm_model,
+            llm_api_key=settings.llm_api_key,
+            detectors=settings.local_detectors,
+            llm_context_tokens=settings.llm_context_tokens,
+            llm_keep_alive=settings.llm_keep_alive,
+        )
 
     if choice == "gcp":
         if not settings.gcp_project_id:
@@ -121,7 +140,7 @@ class WorkerProxyClient:
 
     async def _is_healthy(self, base_url: str) -> bool:
         try:
-            async with httpx.AsyncClient(timeout=5.0) as client:
+            async with httpx.AsyncClient(timeout=5.0, transport=self.provider.transport) as client:
                 r = await client.get(f"{base_url}/health")
                 return r.status_code == 200
         except httpx.HTTPError:
@@ -185,7 +204,7 @@ class WorkerProxyClient:
             },
         }
         if info.endpoint_url and await self._is_healthy(info.endpoint_url):
-            async with httpx.AsyncClient(timeout=10.0) as client:
+            async with httpx.AsyncClient(timeout=10.0, transport=self.provider.transport) as client:
                 r = await client.get(f"{info.endpoint_url}/v1/status", headers=self._headers())
                 if r.status_code == 200:
                     result["worker"] = r.json()
@@ -196,11 +215,14 @@ class WorkerProxyClient:
 
     async def post_json(self, path: str, payload: dict[str, Any], auto_wake: bool = True) -> dict[str, Any]:
         base_url = await self._resolve_base_url(auto_wake=auto_wake)
-        async with httpx.AsyncClient(timeout=self.settings.request_timeout_seconds) as client:
+        async with httpx.AsyncClient(
+            timeout=self.settings.request_timeout_seconds, transport=self.provider.transport
+        ) as client:
             resp = await client.post(
                 f"{base_url}{path}",
                 json=payload,
                 headers=self._headers(),
             )
-            resp.raise_for_status()
+            if resp.is_error:
+                raise RuntimeError(f"Worker returned {resp.status_code}: {resp.text}")
             return resp.json()

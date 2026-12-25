@@ -11,10 +11,12 @@ LangOption = Literal["auto", "en", "ko", "zh", "es"]
 mcp = FastMCP(
     "slop-zero",
     instructions=(
-        "On-demand GCP Spot GPU AI-slop evaluator & humanizer for English, Korean, Chinese, and Spanish. "
-        "Calling evaluate_ai_slop or humanize_text automatically wakes the remote Spot GPU VM "
-        "if it is stopped (taking ~60s on cold start, 1-3s when warm). "
-        "Call stop_worker() when finished to stop billing immediately, or let it auto-shutdown after idle timeout."
+        "AI-slop evaluator & humanizer for English, Korean, Chinese, and Spanish. "
+        "With no cloud worker configured it runs locally: scoring and edit suggestions need nothing else, and "
+        "rewriting calls the OpenAI-compatible endpoint in LLM_BASE_URL (Ollama on this machine by default). "
+        "With a GCP or AWS worker, calls wake the GPU VM if it is stopped (~60s cold start); "
+        "call stop_worker() when finished to stop billing, or let it shut down after the idle timeout. "
+        "Scores are writing-quality signals, never proof of who wrote a text."
     ),
 )
 
@@ -123,19 +125,19 @@ async def rewrite_segment(
 
 @mcp.tool()
 async def worker_status() -> dict[str, Any]:
-    """Check the GCP Spot GPU VM status, loaded detectors, and remaining idle time before auto-shutdown."""
+    """Check the worker status (local, GCP, AWS, or HTTP), loaded detectors, and remaining idle time before auto-shutdown."""
     return await _client.status()
 
 
 @mcp.tool()
 async def wake_worker() -> dict[str, Any]:
-    """Start the GCP Spot GPU VM in advance and wait until the worker /health endpoint is ready."""
+    """Start the cloud GPU VM in advance and wait until the worker /health endpoint is ready."""
     return await _client.wake()
 
 
 @mcp.tool()
 async def stop_worker() -> dict[str, Any]:
-    """Stop the GCP Spot GPU VM immediately to stop GPU billing."""
+    """Stop the cloud GPU VM immediately to stop GPU billing. Does nothing in local mode."""
     return await _client.stop()
 
 
