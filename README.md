@@ -81,6 +81,9 @@ The phrase lists are in [`rust/src/slop.rs`](rust/src/slop.rs) for English and i
 
 An optional Python worker adds three trained or statistical detectors and an LLM that rewrites flagged text. The documented setups need an NVIDIA GPU.
 
+> [!WARNING]
+> The worker's detectors often fail text that a person wrote, and the default English set does this most of the time in our unpublished tests. A fail does not mean that AI wrote the text. Use the marked phrases to edit, and ignore the verdict.
+
 | | Offline checker | With a worker |
 | :--- | :---: | :---: |
 | Marked phrases, reasons, and fixes | Yes | Yes |
@@ -148,7 +151,7 @@ The VM turns itself off after `idle_shutdown_minutes`. To delete everything, run
 
 | MCP Tool | HTTP Endpoint | Description |
 | :--- | :--- | :--- |
-| `evaluate_ai_slop` | `POST /v1/evaluate` | Scores text with the detectors for its language and returns each score, pass or fail, and feedback |
+| `evaluate_ai_slop` | `POST /v1/evaluate` | Scores text with the detectors for its language and returns each score, pass or fail, and feedback. A fail is not evidence of AI authorship |
 | `humanize_text` | `POST /v1/humanize` | Rewrites text, scores it again, and repeats until it passes or runs out of iterations |
 | `suggest_deslop_edits` | `POST /v1/suggest-edits` | Returns word and phrase replacements and structural suggestions |
 | `rewrite_segment` | `POST /v1/rewrite-segment` | Rewrites one paragraph, using the surrounding text as context |
@@ -212,7 +215,7 @@ To add a cloud provider, subclass `ComputeProvider` in [`proxy/providers/base.py
 
 ## How well the worker does
 
-**Rewriting removes clichés. It does not reliably change what trained classifiers say.** None of the three AI-written English samples passed every detector after a rewrite. A pass needs an average of 25% or less and no detector above 35%.
+**Rewriting removes clichés. It does not reliably change what trained classifiers say, and those classifiers also fail human writing.** None of the three AI-written English samples passed every detector after a rewrite. A pass needs an average of 25% or less and no detector above 35%.
 
 | Sample | `slop_heuristics` | `desklib_deberta` | `roberta_detector` | `fast_detectgpt` | Similarity | Passed |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
@@ -223,21 +226,20 @@ To add a cloud provider, subclass `ComputeProvider` in [`proxy/providers/base.py
 
 Measured on 2026-12-21 with `gemma3:12b` in one run on an Apple M4 Max. To repeat it with a worker environment and Ollama running, use `uv run slop-zero-eval --samples eval/samples.jsonl`.
 
+- **One human sample is not a false-positive test.** It passed here, but the default English detectors often fail other human-written text.
 - **Commercial detectors still flag rewritten text.** Two rewrites of one post both scored 99.8% AI on Solvely, the same as the original ([original](assets/solvely-before.png), [first rewrite](assets/solvely-after.png), [second rewrite](assets/solvely-entropy-test.png)).
 - **`fast_detectgpt` did not separate AI from human text** on these English samples, so it pulls the average down.
 - **Long documents are only partly scored.** The model-based detectors read the first 512 to 768 tokens.
 
-For the other languages, the worker's detectors were measured on 60 human and 60 AI texts each, separate from the texts used to set thresholds:
+In Korean, Chinese, and Spanish, the worker also flagged human writing. These are its false-positive rates on 60 human-written texts per language, measured on 2026-12-21 and separate from the texts used to set thresholds:
 
-| Language | Detectors used | AUROC | Human text flagged | AI text flagged |
-| :--- | :--- | :---: | :---: | :---: |
-| Korean | `slop_heuristics`, `fast_detectgpt` (`Qwen/Qwen2.5-1.5B`) | 0.96 | 13% | 95% |
-| Chinese | `slop_heuristics`, `aigc_detector_zh` (`yuchuantian/AIGC_detector_zhv3`) | 0.98 | 5% | 93% |
-| Spanish | `slop_heuristics`, `fast_detectgpt` (`Qwen/Qwen2.5-1.5B`) | 0.92 | 17% | 88% |
+| Language | Human text wrongly flagged | Source of the texts |
+| :--- | :---: | :--- |
+| Korean | 13% | [KatFish](https://github.com/Shinwoo-Park/KatFishNet) student essays |
+| Chinese | 5% | Chinese part of [M4GT](https://huggingface.co/datasets/Jinyan1/COLING_2025_MGT_multingual) |
+| Spanish | 17% | [AuTexTification 2023](https://huggingface.co/datasets/symanto/autextification2023) |
 
-Measured on 2026-12-21 with 60 human and 60 AI texts per language that were not used to set the thresholds: [KatFish](https://github.com/Shinwoo-Park/KatFishNet) student essays, the Chinese part of [M4GT](https://huggingface.co/datasets/Jinyan1/COLING_2025_MGT_multingual), and [AuTexTification 2023](https://huggingface.co/datasets/symanto/autextification2023). Expect different numbers on other genres and newer models.
-
-These numbers describe the full worker, not the offline checker. In Spanish, about one human text in six was flagged. Expect different results on other genres and newer models.
+Expect different rates on other genres. We have not measured a false-positive rate for the offline checker.
 
 ## Develop
 

@@ -11,6 +11,8 @@ First tagged release. Prebuilt binaries mean you no longer need Rust or a GPU to
 
 Rewriting and the model-based detectors run on the Python worker, which needs a GPU for the documented Docker and cloud setups.
 
+The worker's detectors often fail text that a person wrote, especially with the default English set. A fail does not mean that AI wrote the text.
+
 ## Known issues
 
 - Without a worker, `humanize_text` waits 180 seconds before it returns an error. Use `evaluate_ai_slop` instead, or set `WAKE_TIMEOUT_SECONDS`.
