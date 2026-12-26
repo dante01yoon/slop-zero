@@ -19,6 +19,7 @@ import hashlib
 import json
 import math
 import re
+import subprocess
 import time
 from collections import defaultdict
 from pathlib import Path
@@ -27,6 +28,7 @@ from typing import Any
 from eval.false_positives import CACHE, SLOPBENCH, _download
 
 MODEL = "qwen3.5:4b-q4_K_M"
+LOCAL_URL = "http://localhost:11434"
 RUNS = CACHE / "rewrites"
 SCORES = Path(__file__).parent / "results" / "rewrites.csv"
 OTHER_DETECTORS = ("desklib_deberta", "roberta_detector")
@@ -68,7 +70,9 @@ def _vanguard(report: dict[str, Any]) -> float | str:
     return report["detectors"].get("vanguard", {}).get("ai_pct", "")
 
 
-async def run(split: str, name: str, limit: int | None, options: dict[str, Any], groups: list[str]) -> None:
+async def run(
+    split: str, name: str, limit: int | None, options: dict[str, Any], groups: list[str], model: str, url: str, parallel: int
+) -> None:  # fmt: skip
     from worker.config import WorkerSettings
     from worker.core.llm import LLMClient
     from worker.core.meaning import MeaningGuard
@@ -86,36 +90,59 @@ async def run(split: str, name: str, limit: int | None, options: dict[str, Any],
         ) -> str:  # fmt: skip
             self.calls += 1
             _free_gpu_cache()  # the detectors and the LLM share this memory
+            if url.endswith(".run.app"):
+                self.api_key = _identity_token()
             seeded = {**(extra or {}), "seed": self.calls}
             return await super().complete(system_prompt, user_prompt, temperature, top_p, seeded)
 
-    llm = SeededClient("http://localhost:11434/v1", MODEL, context_tokens=4096, keep_alive="0")
+    ensemble = DetectorEnsemble.from_names(["slop_heuristics", "vanguard"])
     similarity = SimilarityGuard()
-    pipeline = HumanizerPipeline(
-        llm=llm,
-        ensemble=DetectorEnsemble.from_names(["slop_heuristics", "vanguard"]),
-        similarity=similarity,
-        rewriters={"high_entropy_llm": OpenAILLMRewriter(llm, high_entropy=True), "llm": OpenAILLMRewriter(llm)},
-        meaning=MeaningGuard(similarity, WorkerSettings(_env_file=None).meaning_model),
-    )
+    meaning = MeaningGuard(similarity, WorkerSettings(_env_file=None).meaning_model)
+
+    def build() -> tuple[SeededClient, HumanizerPipeline]:
+        llm = SeededClient(f"{url}/v1", model, timeout_seconds=600, context_tokens=4096, keep_alive=keep_alive)
+        rewriters = {"high_entropy_llm": OpenAILLMRewriter(llm, high_entropy=True), "llm": OpenAILLMRewriter(llm)}
+        return llm, HumanizerPipeline(
+            llm=llm, ensemble=ensemble, similarity=similarity, rewriters=rewriters, meaning=meaning
+        )
+
+    # A remote model does not share this machine's memory, so it can stay loaded
+    keep_alive = "0" if url == LOCAL_URL else "10m"
     path = RUNS / f"{split}-{name}.jsonl"
     path.parent.mkdir(parents=True, exist_ok=True)
     done = {json.loads(line)["id"] for line in path.read_text().splitlines()} if path.exists() else set()
-    with path.open("a", encoding="utf-8") as f:
-        for n, r in enumerate(load_sample(split)[:: 1 if limit is None else max(1, len(load_sample(split)) // limit)]):
-            if r["id"] in done or r["group"] not in groups:
-                continue
-            llm.calls = 0
+    sample = load_sample(split)
+    sample = sample[:: 1 if limit is None else max(1, len(sample) // limit)]
+    slots = asyncio.Semaphore(parallel)
+
+    async def one(n: int, r: dict[str, Any]) -> None:
+        async with slots:
+            llm, pipeline = build()
             start = time.time()
             res = await pipeline.humanize(HumanizeRequest(text=r["text"], **options))
-            row = {
-                "id": r["id"], "group": r["group"], "text": r["text"], "seconds": round(time.time() - start, 1),
-                "llm_calls": llm.calls, "result": res.model_dump(exclude={"highlights"}),
-            }  # fmt: skip
-            f.write(json.dumps(row, ensure_ascii=False) + "\n")
-            f.flush()
-            print(n, r["group"], r["id"], row["seconds"], "s", llm.calls, "calls", "passed", res.passed, flush=True)
-            _free_gpu_cache()
+        row = {
+            "id": r["id"], "group": r["group"], "text": r["text"], "seconds": round(time.time() - start, 1),
+            "llm_calls": llm.calls, "model": model, "result": res.model_dump(exclude={"highlights"}),
+        }  # fmt: skip
+        f.write(json.dumps(row, ensure_ascii=False) + "\n")
+        f.flush()
+        print(n, r["group"], r["id"], row["seconds"], "s", llm.calls, "calls", "passed", res.passed, flush=True)
+        _free_gpu_cache()
+
+    with path.open("a", encoding="utf-8") as f:
+        await asyncio.gather(*(one(n, r) for n, r in enumerate(sample) if r["id"] not in done and r["group"] in groups))
+
+
+_token = ("", 0.0)
+
+
+def _identity_token() -> str:
+    """Google identity token for a private Cloud Run service. It lasts an hour."""
+    global _token
+    if time.time() - _token[1] > 1800:
+        out = subprocess.run(["gcloud", "auth", "print-identity-token"], capture_output=True, text=True, check=True)
+        _token = (out.stdout.strip(), time.time())
+    return _token[0]
 
 
 def _free_gpu_cache() -> None:
@@ -225,9 +252,13 @@ def main() -> None:
     parser.add_argument("--limit", type=int)
     parser.add_argument("--groups", default=",".join(GROUPS), help="Comma-separated, for `run`")
     parser.add_argument("--options", type=json.loads, default={}, help="JSON fields for HumanizeRequest")
+    parser.add_argument("--model", default=MODEL)
+    parser.add_argument("--url", default=LOCAL_URL, help="Ollama server, for `run`. A *.run.app URL gets an identity token")
+    parser.add_argument("--parallel", type=int, default=1, help="Texts in progress at once. Needs OLLAMA_NUM_PARALLEL")
     args = parser.parse_args()
     if args.command == "run":
-        asyncio.run(run(args.split, args.name, args.limit, args.options, args.groups.split(",")))
+        groups = args.groups.split(",")
+        asyncio.run(run(args.split, args.name, args.limit, args.options, groups, args.model, args.url, args.parallel))
     elif args.command == "score":
         score(args.split, args.name)
     else:

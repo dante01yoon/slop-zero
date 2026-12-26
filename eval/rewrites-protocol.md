@@ -42,3 +42,17 @@ These additions did not change the sample, the thresholds, or the main metric.
 
 - The report has a column for the meaning check in `worker/core/meaning.py`. Every run was scored with the same model, including the baseline. The final code uses this check to reject rewrites, so its own zero there proves nothing. Only the reading does.
 - Korean text that already passes is now returned unchanged, so the default runs say little about Korean rewriting. The `ko-forced` runs set `max_lexical_overlap` to 0.98 to make both versions rewrite.
+
+## Larger models
+
+Fixed on 2026-12-26, before any larger model ran.
+
+- **Question:** does a larger model pass more often, keep the meaning better, or lower the flags of `desklib_deberta` and `roberta_detector`?
+- **Models:** `gemma3:12b` (the worker's default), `gemma4:12b`, and `gemma4:26b`. Each uses Ollama's default quantization. The third is dropped first if the budget runs short.
+- **Code:** `main` at `aa3cdda`, with the same requests, sample, thresholds, and metrics as above.
+- **Where:** the LLM runs in Ollama on one Cloud Run L4. The detectors and the meaning check run on the Mac as before. Several texts are in progress at once, so times are not comparable with the 4B runs.
+- **Best model:** the most clean passes over the 55 tuning texts. A tie goes to fewer texts returned unchanged, then to the smaller model.
+- **Held-out part:** the best model runs once. Two 4B versions have already run on this part, so it is no longer untouched. No choice was based on it between those runs and this one.
+- **`target_detectors`:** the best model on the English tuning texts, code from pull request #9, both extra detectors targeted, compared with the same model without the option.
+- **Reading:** the same 20 held-out texts, the best model against the final 4B version, in shuffled order. Two readers judge them independently with the rule above: the agent that wrote the code, which has read the 4B versions before, and a fresh agent that did not. The report gives both counts and the disagreements.
+- **Limit:** $5 or 3 GPU hours in total, idle time included. Unfinished runs are reported as unfinished.
