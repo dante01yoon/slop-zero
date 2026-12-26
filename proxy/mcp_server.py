@@ -58,7 +58,7 @@ async def humanize_text(
     target_max_pct: float = 35.0,
     min_similarity: float = 0.75,
     max_similarity: float = 1.0,
-    max_lexical_overlap: float = 0.20,
+    max_lexical_overlap: float = 1.0,
     auto_wake: bool = True,
     lang: LangOption = "auto",
 ) -> dict[str, Any]:

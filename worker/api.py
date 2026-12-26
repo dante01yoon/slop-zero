@@ -15,6 +15,7 @@ from worker.config import settings as default_settings
 from worker.core.deslop import DeslopPlan, build_deslop_plan
 from worker.core.language import LangOption, detect_language
 from worker.core.llm import LLMClient, TextTooLongError
+from worker.core.meaning import MeaningGuard
 from worker.core.pipeline import (
     HumanizeRequest,
     HumanizeResponse,
@@ -59,11 +60,13 @@ def create_app(
     )
     llm_client = llm or build_llm_client(cfg)
     rewriters = build_rewriters(cfg)
+    meaning = MeaningGuard(sim_guard, cfg.meaning_model)
     pipeline = HumanizerPipeline(
         llm=llm_client,
         ensemble=det_ensemble,
         similarity=sim_guard,
         rewriters=rewriters,
+        meaning=meaning,
     )
 
     @asynccontextmanager
@@ -76,6 +79,7 @@ def create_app(
                 except Exception as exc:  # noqa: BLE001
                     logger.warning("Preload failed for %s: %s", det.name, exc)
             sim_guard.load()
+            meaning.load()
         watchdog.start()
         try:
             yield

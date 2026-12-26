@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import math
 from typing import Any, ClassVar
 
 from worker.core.language import Lang
@@ -17,6 +18,10 @@ def _pick_device() -> str:
     if hasattr(torch.backends, "mps") and torch.backends.mps.is_available():
         return "mps"
     return "cpu"
+
+
+def _pct(logit: float) -> float:
+    return round(100.0 / (1.0 + math.exp(-logit)), 2)
 
 
 class DesklibDebertaDetector(BaseDetector):
@@ -83,9 +88,9 @@ class DesklibDebertaDetector(BaseDetector):
 
         with torch.no_grad():
             logits = self._model(input_ids=input_ids, attention_mask=attention_mask)["logits"]
-            prob = torch.sigmoid(logits).squeeze().item()
+            logit = logits.float().squeeze().item()
 
-        ai_pct = round(float(prob) * 100.0, 2)
+        ai_pct = _pct(logit)
         feedback = []
         if ai_pct >= threshold_pct:
             feedback.append(
@@ -97,6 +102,7 @@ class DesklibDebertaDetector(BaseDetector):
             passed=ai_pct < threshold_pct,
             details={"model": self.model_id, "device": self._device},
             feedback=feedback,
+            logit=logit,
         )
 
 
@@ -133,8 +139,9 @@ class RobertaAIDetector(BaseDetector):
                 self._ai_label_idx = int(idx)
                 break
 
-    def _ai_probability(self, logits: Any) -> float:
-        return logits.softmax(dim=-1)[self._ai_label_idx].item()
+    def _ai_logit(self, logits: Any) -> float:
+        ai = self._ai_label_idx
+        return (logits[ai] - logits[1 - ai]).item()
 
     def score(self, text: str, threshold_pct: float = 35.0, lang: Lang = "en") -> DetectorResult:
         import torch
@@ -149,9 +156,9 @@ class RobertaAIDetector(BaseDetector):
 
         with torch.no_grad():
             logits = self._model(**encoded).logits
-            ai_prob = self._ai_probability(logits[0].float())
+            logit = self._ai_logit(logits[0].float())
 
-        ai_pct = round(float(ai_prob) * 100.0, 2)
+        ai_pct = _pct(logit)
         feedback = []
         if ai_pct >= threshold_pct:
             feedback.append(
@@ -163,6 +170,7 @@ class RobertaAIDetector(BaseDetector):
             passed=ai_pct < threshold_pct,
             details={"model": self.model_id, "device": self._device},
             feedback=feedback,
+            logit=logit,
         )
 
 
@@ -174,8 +182,8 @@ class VanguardDetector(RobertaAIDetector):
     # The raw model flags a third of human texts at 35%. See docs/detector-evaluation.md
     logit_offset = 6.49
 
-    def _ai_probability(self, logits: Any) -> float:
-        return (logits[0] - self.logit_offset).sigmoid().item()
+    def _ai_logit(self, logits: Any) -> float:
+        return logits[0].item() - self.logit_offset
 
 
 class ChineseAIGCDetector(RobertaAIDetector):

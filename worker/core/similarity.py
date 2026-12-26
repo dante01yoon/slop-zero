@@ -54,11 +54,15 @@ class SimilarityGuard:
             logger.warning("sentence-transformers unavailable (%s); using character n-gram fallback", exc)
             self._fallback_mode = True
 
+    def embedder(self, lang: Lang = "en") -> Any:
+        """The sentence embedding model for a language, or None when it is not installed."""
+        self.load(lang)
+        return self._models.get(self.model_id if lang == "en" else self.multilingual_model_id)
+
     def similarity(self, original: str, rewritten: str, lang: Lang = "en") -> float:
         if not original.strip() or not rewritten.strip():
             return 0.0
-        self.load(lang)
-        model = self._models.get(self.model_id if lang == "en" else self.multilingual_model_id)
+        model = self.embedder(lang)
         if model is not None:
             embs = model.encode([original, rewritten], normalize_embeddings=True)
             score = float((embs[0] * embs[1]).sum())

@@ -30,7 +30,7 @@ class OpenAILLMRewriter(BaseRewriter):
     ) -> str:
         _ = text
         if self.high_entropy:
-            # Perturb top-1/top-3 RLHF token selection for higher human-like perplexity
-            temperature, top_p = max(temperature, 1.15), 0.96
-            extra = {"frequency_penalty": 0.35, "presence_penalty": 0.25, **(extra or {})}
+            # Less predictable wording. min_p drops unlikely tokens, so the text stays coherent when hot
+            temperature, top_p = max(temperature, 1.5), 1.0
+            extra = {"min_p": 0.05, **(extra or {})}
         return await self.client.complete(system_prompt, user_prompt, temperature, top_p, extra)

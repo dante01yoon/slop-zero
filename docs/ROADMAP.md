@@ -46,7 +46,7 @@ S is about a day, M is several days, L is weeks.
 
 - **Items 1 and 2 ship with this roadmap** as separate pull requests.
 - **Adapters.** `BaseDetector`, `BaseRewriter`, and `ComputeProvider` are already the right seams. Local mode is one more `ComputeProvider`, so the tools and HTTP schema do not change. Entry points (item 9) wait until someone wants to add a detector.
-- **Item 3.** The checklist asks a judge to compare modality, frequency, and precision one by one. In [Semantic Audit](https://arxiv.org/abs/2611.37726) it cut false approvals by 24 to 76 points. A free first step, rejecting rewrites that drop a multi-digit number, is part of item 2.
+- **Item 3.** The checklist asks a judge to compare modality, frequency, and precision one by one. In [Semantic Audit](https://arxiv.org/abs/2611.37726) it cut false approvals by 24 to 76 points. A free first step, rejecting rewrites that drop a multi-digit number, is part of item 2. An entailment check that needs no extra LLM call now rejects rewrites that lose or invent sentences. [It still approved changed details in 5 of 10 rewrites that were read](rewrite-evaluation.md), so the checklist remains open.
 - **Item 4.** [Human editors](https://arxiv.org/abs/2604.12770) make self-contained edits, while LLMs scatter changes and shift meaning. Repeated whole-text revision is worse: after 16 rounds, readers chose the revision in [8% of comparisons](https://arxiv.org/abs/2612.40127), and model judges chose it in 69% to 100%. So never let an LLM judge alone pick the best rewrite, and test whether `max_iterations=3` should drop to 1.
 - **Item 5.** Measured on the baseline set, sentence rhythm carries most of the signal (AUROC 0.739). The phrase list (0.589), em dashes (0.531), and repeated openers (0.543) add little. In [87,201 texts from before ChatGPT](https://dropslop.ai/research/ai-tells-always-human.html), people used em dashes about six times as often as five current chatbots did. The dash rule should stay a style hint and stop counting toward a score.
 - **Item 8.** [vale-ai-tells](https://github.com/tbhb/vale-ai-tells) and [prosode-slop](https://github.com/jordan-gibbs/prosode-slop) already cover English. The opening is Korean, Chinese, and Spanish, plus published false-positive rates.
@@ -119,7 +119,7 @@ Stars were read on 2026-12-25.
 
 ## What this plan does not know yet
 
-- Rewrite quality at 12B, on any model.
+- Rewrite quality at 12B, on any model. At 4B, see the [rewrite evaluation](rewrite-evaluation.md).
 - The GCP path end to end. No worker VM exists in the projects that could be checked.
 - Human preference for any rewrite. All rewrite scores so far come from detectors.
 - How detectors treat text that a person wrote and an AI polished. Even after calibration, Vanguard flagged 78 of 91 essays that non-native writers wrote and GPT-4 polished.

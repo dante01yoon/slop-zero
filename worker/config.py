@@ -28,6 +28,9 @@ class WorkerSettings(BaseSettings):
     fast_detectgpt_multilingual_model: str = "Qwen/Qwen2.5-1.5B"
     similarity_multilingual_model: str = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
 
+    # Rejects rewrites that drop, change, or add claims. Empty disables it
+    meaning_model: str = "MoritzLaurer/bge-m3-zeroshot-v2.0"
+
     # Default evaluation & humanization thresholds
     default_target_avg_pct: float = 25.0
     default_target_max_pct: float = 35.0
