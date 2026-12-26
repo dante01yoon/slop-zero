@@ -12,12 +12,14 @@ from worker.core.llm import LLMClient
 from worker.core.locking import lock_segments
 from worker.core.meaning import MeaningGuard, MeaningReport
 from worker.core.similarity import SimilarityGuard
+from worker.detectors.base import BaseDetector, DetectorResult
 from worker.detectors.ensemble import DetectorEnsemble, EnsembleReport
 from worker.rewriters.base import BaseRewriter
 
 ModeType = Literal["natural", "academic", "casual", "concise"]
 IntensityType = Literal["light", "balanced", "aggressive"]
 RewriterType = Literal["llm", "high_entropy_llm", "dipper", "lora"]
+TargetDetector = Literal["vanguard", "desklib_deberta", "roberta_detector"]
 
 MODE_GUIDES: dict[ModeType, str] = {
     "natural": (
@@ -125,6 +127,11 @@ class HumanizeRequest(BaseModel):
         description="Use 2-stage Deconstruct (extract factual bullets) -> Rebuild to break sentence skeletons and lower similarity",
     )
     preserve_terms: list[str] = Field(default_factory=list)
+    target_detectors: list[TargetDetector] = Field(
+        default_factory=list,
+        description="Extra English detectors the rewrite should also stay under target_max_pct on. "
+        "They steer the rewrite and are reported in `targets`, but never change `passed`",
+    )
     max_iterations: int = Field(default=3, ge=1, le=5)
     target_avg_pct: float = Field(default=25.0, ge=0.0, le=100.0)
     target_max_pct: float = Field(default=35.0, ge=0.0, le=100.0)
@@ -149,9 +156,21 @@ class HumanizeRequest(BaseModel):
             raise ValueError("rewriter 'dipper' only supports English; use 'llm' or 'high_entropy_llm'")
         return self
 
+    @model_validator(mode="after")
+    def _targets_are_english_only(self) -> HumanizeRequest:
+        if self.target_detectors and self.resolved_lang != "en":
+            raise ValueError("target_detectors only support English")
+        return self
+
     @property
     def resolved_lang(self) -> Lang:
         return detect_language(self.text) if self.lang == "auto" else self.lang
+
+
+class TargetScore(BaseModel):
+    before: float
+    after: float
+    passed: bool
 
 
 class HumanizeResponse(BaseModel):
@@ -172,6 +191,10 @@ class HumanizeResponse(BaseModel):
     )
     before: EnsembleReport
     after: EnsembleReport
+    targets: dict[str, TargetScore] = Field(
+        default_factory=dict,
+        description="AI % per entry in target_detectors. These flag human text more often than the default set",
+    )
     highlights: UIHighlights
 
 
@@ -194,10 +217,23 @@ class RewriteSegmentResponse(BaseModel):
     highlights: UIHighlights
 
 
-def _rank(report: EnsembleReport) -> tuple[bool, float, float]:
+def _all_pass(report: EnsembleReport, targets: dict[str, DetectorResult]) -> bool:
+    return report.passed and all(t.passed for t in targets.values())
+
+
+def _rank(report: EnsembleReport, targets: dict[str, DetectorResult]) -> tuple[bool, float, float]:
     """Rank rewrites: the default verdict, then the total distance above the threshold, then the scores."""
-    results = report.detectors.values()
+    results = (report.detectors | targets).values()
     return not report.passed, sum(r.distance(report.target_max_pct) for r in results), sum(r.ai_pct for r in results)
+
+
+def _target_scores(
+    before: dict[str, DetectorResult], after: dict[str, DetectorResult]
+) -> dict[str, TargetScore]:
+    return {
+        name: TargetScore(before=before[name].ai_pct, after=after[name].ai_pct, passed=after[name].passed)
+        for name in before
+    }
 
 
 def _join_korean_numbers(source: str, rewritten: str) -> str:
@@ -221,6 +257,18 @@ class HumanizerPipeline:
         self.similarity = similarity
         self.rewriters = rewriters or {}
         self.meaning = meaning
+        self._extra_detectors: dict[str, BaseDetector] = {}
+
+    def _score_targets(self, text: str, req: HumanizeRequest) -> dict[str, DetectorResult]:
+        """Score the detectors a request targets, loading each one on first use."""
+        loaded = {d.name: d for d in self.ensemble.detectors} | self._extra_detectors
+        for name in req.target_detectors:
+            if name not in loaded:
+                loaded[name] = self._extra_detectors[name] = DetectorEnsemble.from_names([name]).detectors[0]
+        return {
+            name: loaded[name].score(text, threshold_pct=req.target_max_pct, lang="en")
+            for name in req.target_detectors
+        }
 
     async def _generate_candidate(
         self,
@@ -258,8 +306,10 @@ class HumanizerPipeline:
             lang=lang,
         )
 
+        targets_before = self._score_targets(req.text, req)
+
         # Already clean AND caller did not request divergence below original wording
-        if before_report.passed and req.max_similarity >= 0.99 and req.max_lexical_overlap >= 0.99:
+        if _all_pass(before_report, targets_before) and req.max_similarity >= 0.99 and req.max_lexical_overlap >= 0.99:
             return HumanizeResponse(
                 text=req.text,
                 lang=lang,
@@ -272,6 +322,7 @@ class HumanizerPipeline:
                 missing_terms=[],
                 before=before_report,
                 after=before_report,
+                targets=_target_scores(targets_before, targets_before),
                 highlights=build_ui_highlights(req.text, req.text, lang),
             )
 
@@ -282,6 +333,7 @@ class HumanizerPipeline:
 
         best_text = req.text
         best_report = before_report
+        best_targets = targets_before
         best_sim = 1.0
         best_overlap = 1.0
         best_in_band = False
@@ -332,7 +384,7 @@ class HumanizerPipeline:
                     attempt=step,
                 )
             # Best-of-N candidate sampling per iteration
-            step_best: tuple[str, str, float, float, list[str], list[str], EnsembleReport] | None = None
+            step_best: tuple[str, str, float, float, list[str], list[str], EnsembleReport, dict[str, DetectorResult]] | None = None
             for cand_idx in range(req.candidates):
                 cand_temp = min(1.30, temp + 0.06 * cand_idx)
                 raw_candidate = await self._generate_candidate(
@@ -354,14 +406,17 @@ class HumanizerPipeline:
                     target_max_pct=req.target_max_pct,
                     lang=lang,
                 )
-                if step_best is None or (bool(missing_c), _rank(report_c)) < (
+                targets_c = self._score_targets(restored_c, req)
+                if step_best is None or (bool(missing_c), _rank(report_c, targets_c)) < (
                     bool(step_best[5]),
-                    _rank(step_best[6]),
+                    _rank(step_best[6], step_best[7]),
                 ):
-                    step_best = (raw_candidate, restored_c, sim_c, overlap_c, repeated_c, missing_c, report_c)
+                    step_best = (
+                        raw_candidate, restored_c, sim_c, overlap_c, repeated_c, missing_c, report_c, targets_c,
+                    )  # fmt: skip
 
             assert step_best is not None
-            raw, restored, sim, overlap, repeated_phrases, missing, cand_report = step_best
+            raw, restored, sim, overlap, repeated_phrases, missing, cand_report, cand_targets = step_best
 
             # A translated rewrite still scores high on the multilingual similarity model
             translated = lang != "en" and detect_language(restored) != lang
@@ -380,23 +435,27 @@ class HumanizerPipeline:
             # Prefer candidates inside the similarity/overlap band, then lower AI %
             is_better = (
                 (in_band and not best_in_band)
-                or (in_band == best_in_band and _rank(cand_report) < _rank(best_report))
+                or (in_band == best_in_band and _rank(cand_report, cand_targets) < _rank(best_report, best_targets))
                 or (best_text == req.text and meaning_ok)
             )
-            improves_original = cand_report.passed or _rank(cand_report) < _rank(before_report)
+            improves_original = _all_pass(cand_report, cand_targets) or (
+                _rank(cand_report, cand_targets) < _rank(before_report, targets_before)
+            )
             if meaning_ok and improves_original and is_better:
                 best_text = restored
                 best_report = cand_report
+                best_targets = cand_targets
                 best_sim = sim
                 best_overlap = overlap
                 best_in_band = in_band
                 best_missing = missing
                 best_meaning = meaning
 
-            if in_band and cand_report.passed:
+            if in_band and _all_pass(cand_report, cand_targets):
                 break
 
             # Feed specific detector, meaning, & divergence failures into the next iteration
+            # Target detectors stay out: their generic feedback lowered the default pass rate (8 to 4 of 16)
             next_feedback = list(cand_report.feedback)
             if translated:
                 next_feedback.append(f"Previous rewrite was not in {LOCALES[lang].name}; write in {LOCALES[lang].name} only.")
@@ -446,6 +505,7 @@ class HumanizerPipeline:
             meaning=best_meaning,
             before=before_report,
             after=best_report,
+            targets=_target_scores(targets_before, best_targets),
             highlights=build_ui_highlights(req.text, best_text, lang),
         )
 

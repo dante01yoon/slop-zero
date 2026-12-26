@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import csv
+import gc
 import hashlib
 import json
 import math
@@ -68,7 +69,9 @@ def _vanguard(report: dict[str, Any]) -> float | str:
     return report["detectors"].get("vanguard", {}).get("ai_pct", "")
 
 
-async def run(split: str, name: str, limit: int | None, options: dict[str, Any], groups: list[str]) -> None:
+async def run(
+    split: str, name: str, limit: int | None, options: dict[str, Any], groups: list[str], unload: bool
+) -> None:  # fmt: skip
     from worker.config import WorkerSettings
     from worker.core.llm import LLMClient
     from worker.core.meaning import MeaningGuard
@@ -98,6 +101,13 @@ async def run(split: str, name: str, limit: int | None, options: dict[str, Any],
         rewriters={"high_entropy_llm": OpenAILLMRewriter(llm, high_entropy=True), "llm": OpenAILLMRewriter(llm)},
         meaning=MeaningGuard(similarity, WorkerSettings(_env_file=None).meaning_model),
     )
+    if unload:
+        for det_name in options.get("target_detectors", []):
+            pipeline._extra_detectors[det_name] = DetectorEnsemble.from_names([det_name]).detectors[0]
+        for det in (*pipeline.ensemble.detectors, *pipeline._extra_detectors.values()):
+            if det.name != "slop_heuristics":
+                _unload_after(det, "score")
+        _unload_after(pipeline.meaning, "check")
     path = RUNS / f"{split}-{name}.jsonl"
     path.parent.mkdir(parents=True, exist_ok=True)
     done = {json.loads(line)["id"] for line in path.read_text().splitlines()} if path.exists() else set()
@@ -116,6 +126,21 @@ async def run(split: str, name: str, limit: int | None, options: dict[str, Any],
             f.flush()
             print(n, r["group"], r["id"], row["seconds"], "s", llm.calls, "calls", "passed", res.passed, flush=True)
             _free_gpu_cache()
+
+
+def _unload_after(part: Any, method: str) -> None:
+    """Drop the model after each call, so only one is in memory at a time."""
+    call = getattr(part, method)
+
+    def wrapped(*args: Any, **kwargs: Any) -> Any:
+        try:
+            return call(*args, **kwargs)
+        finally:
+            part._model = None
+            gc.collect()
+            _free_gpu_cache()
+
+    setattr(part, method, wrapped)
 
 
 def _free_gpu_cache() -> None:
@@ -225,9 +250,10 @@ def main() -> None:
     parser.add_argument("--limit", type=int)
     parser.add_argument("--groups", default=",".join(GROUPS), help="Comma-separated, for `run`")
     parser.add_argument("--options", type=json.loads, default={}, help="JSON fields for HumanizeRequest")
+    parser.add_argument("--unload", action="store_true", help="Hold one detector at a time (slower, less memory)")
     args = parser.parse_args()
     if args.command == "run":
-        asyncio.run(run(args.split, args.name, args.limit, args.options, args.groups.split(",")))
+        asyncio.run(run(args.split, args.name, args.limit, args.options, args.groups.split(","), args.unload))
     elif args.command == "score":
         score(args.split, args.name)
     else:

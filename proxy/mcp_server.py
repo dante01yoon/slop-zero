@@ -53,6 +53,7 @@ async def humanize_text(
     candidates: int = 1,
     restructure: bool = False,
     preserve_terms: list[str] | None = None,
+    target_detectors: list[Literal["vanguard", "desklib_deberta", "roberta_detector"]] | None = None,
     max_iterations: int = 3,
     target_avg_pct: float = 25.0,
     target_max_pct: float = 35.0,
@@ -67,6 +68,8 @@ async def humanize_text(
     Pick rewriter='high_entropy_llm' (default), 'dipper' (English only), 'lora' (user-trained QLoRA/DPO), or 'llm'.
     Set candidates=2..4 for Best-of-N perplexity/detector selection, and restructure=True for
     2-stage Deconstruct -> Rebuild.
+    target_detectors (English only) adds detectors the rewrite tries to satisfy. Their scores come back in
+    `targets` and never change `passed`, because they flag human text more often than the default set.
     """
     return await _client.post_json(
         "/v1/humanize",
@@ -79,6 +82,7 @@ async def humanize_text(
             "candidates": candidates,
             "restructure": restructure,
             "preserve_terms": preserve_terms or [],
+            "target_detectors": target_detectors or [],
             "max_iterations": max_iterations,
             "target_avg_pct": target_avg_pct,
             "target_max_pct": target_max_pct,
