@@ -1,6 +1,6 @@
 # Rewrite evaluation
 
-**Short answer:** rewriting does not reliably get AI text past the default detectors, with a 4B, 12B, or 26B model. It does not lower the flags of `desklib_deberta` or `roberta_detector`. Most changed rewrites still shift some detail, so compare each one with its source.
+**Short answer:** with a 4B, 12B, or 26B model, rewriting does not reliably get fully AI-written English past the default detectors. It does help essays that a person wrote and an AI polished: on the held-out part, passes rose from 6 to 19 of 36 with the 4B model and to 20 with `gemma4:12b`, more than chance explains (exact McNemar test, p < 0.001). `desklib_deberta` and `roberta_detector` still flag nearly all of those essays. Most changed rewrites still shift some detail, so compare each one with its source.
 
 - [4B, before and after the meaning check](#result)
 - [Larger models](#larger-models)
@@ -129,7 +129,7 @@ It moved nothing, as with the 4B model.
 
 - **Keep the worker's default model.** `gemma4:12b` passed 22 of 55 tuning texts and `gemma3:12b` 20, which is within chance. The Apache-2.0 license of Gemma 4 can still be a reason to switch.
 - **Do not add `target_detectors`.** It costs time and had no effect with either model.
-- **Stop treating fewer detector flags as a goal of rewriting.** Three models from 12B to 26B, a 4B model, several prompts, and direct targeting did not measurably lower the flags of `desklib_deberta` and `roberta_detector`. The largest drop was `gemma3:12b` on `desklib_deberta`: 20 of 27 English tuning texts flagged instead of 24, within chance, while `roberta_detector` rose from 25 to 26. A detector score can still show which draft to edit.
+- **A larger model or direct targeting is not a way to lower the flags of `desklib_deberta` and `roberta_detector`.** Three models from 12B to 26B, a 4B model, several prompts, and direct targeting did not measurably lower the flags of `desklib_deberta` and `roberta_detector`. The largest drop was `gemma3:12b` on `desklib_deberta`: 20 of 27 English tuning texts flagged instead of 24, within chance, while `roberta_detector` rose from 25 to 26. A detector score can still show which draft to edit.
 
 ### How far to trust this
 

@@ -117,8 +117,6 @@ Stars were read on 2026-12-25.
 - **Training our own LoRA or detector now.** Public models already beat the defaults, and there is no held-out human preference data to train toward.
 - **Optimizing against commercial detectors.** The goal is better writing. A tool that promises to pass AI text off as human in school or hiring would harm people and would not hold up.
 
-- **Fewer detector flags as a goal of rewriting.** Four models from 4B to 26B, and a loop that targets the detectors directly, [did not measurably lower `desklib_deberta` or `roberta_detector` flags](rewrite-evaluation.md#larger-models). Work on rewriting goes to keeping the meaning (item 3) and to edits the writer approves (item 4).
-
 ## What this plan does not know yet
 
 - Rewrite quality with a hosted frontier model. Models from 4B to 26B [did not differ measurably](rewrite-evaluation.md#larger-models).
