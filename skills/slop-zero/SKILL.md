@@ -69,5 +69,5 @@ If the user asks for **exact scores (`%`)** or wants to run the remote GCP Spot 
 
 1. `evaluate_ai_slop(text)` — checks `slop_heuristics` and `vanguard` (auto-wakes the Spot VM if stopped).
 2. `suggest_deslop_edits(text)` — returns concrete low-slop word/phrase swaps and structural issues.
-3. `humanize_text(text, mode="natural", intensity="aggressive", restructure=True, min_similarity=0.75, max_similarity=0.82, max_lexical_overlap=0.15)` — runs the 2-stage Deconstruct → Rebuild loop with detector feedback and similarity/overlap guards.
+3. `humanize_text(text, mode="natural")` — rewrites with detector feedback and rejects versions that lose or invent claims. Read the result against the source. Forcing low overlap (`max_lexical_overlap`, `restructure=True`) costs facts, so use it only when the user asks for new wording.
 4. `stop_worker()` — immediately stops the GCP Spot VM after batch work to keep GPU billing at `$0/hr` (otherwise auto-shuts down after 10 min idle).

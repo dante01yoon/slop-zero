@@ -37,7 +37,7 @@ MAX_WORDS = 350
 FIELDS = [
     "split", "name", "group", "id", "passed_before", "passed_after", "slop_before", "slop_after",
     "vanguard_before", "vanguard_after", "desklib_before", "desklib_after", "roberta_before", "roberta_after",
-    "similarity", "overlap", "unchanged", "lost", "new_numbers", "iterations", "seconds",
+    "similarity", "kept", "supported", "overlap", "unchanged", "lost", "new_numbers", "iterations", "seconds",
 ]  # fmt: skip
 
 
@@ -68,8 +68,10 @@ def _vanguard(report: dict[str, Any]) -> float | str:
     return report["detectors"].get("vanguard", {}).get("ai_pct", "")
 
 
-async def run(split: str, name: str, limit: int | None, options: dict[str, Any]) -> None:
+async def run(split: str, name: str, limit: int | None, options: dict[str, Any], groups: list[str]) -> None:
+    from worker.config import WorkerSettings
     from worker.core.llm import LLMClient
+    from worker.core.meaning import MeaningGuard
     from worker.core.pipeline import HumanizeRequest, HumanizerPipeline
     from worker.core.similarity import SimilarityGuard
     from worker.detectors.ensemble import DetectorEnsemble
@@ -83,22 +85,25 @@ async def run(split: str, name: str, limit: int | None, options: dict[str, Any])
             extra: dict[str, Any] | None = None,
         ) -> str:  # fmt: skip
             self.calls += 1
+            _free_gpu_cache()  # the detectors and the LLM share this memory
             seeded = {**(extra or {}), "seed": self.calls}
             return await super().complete(system_prompt, user_prompt, temperature, top_p, seeded)
 
     llm = SeededClient("http://localhost:11434/v1", MODEL, context_tokens=4096, keep_alive="0")
+    similarity = SimilarityGuard()
     pipeline = HumanizerPipeline(
         llm=llm,
         ensemble=DetectorEnsemble.from_names(["slop_heuristics", "vanguard"]),
-        similarity=SimilarityGuard(),
+        similarity=similarity,
         rewriters={"high_entropy_llm": OpenAILLMRewriter(llm, high_entropy=True), "llm": OpenAILLMRewriter(llm)},
+        meaning=MeaningGuard(similarity, WorkerSettings(_env_file=None).meaning_model),
     )
     path = RUNS / f"{split}-{name}.jsonl"
     path.parent.mkdir(parents=True, exist_ok=True)
     done = {json.loads(line)["id"] for line in path.read_text().splitlines()} if path.exists() else set()
     with path.open("a", encoding="utf-8") as f:
         for n, r in enumerate(load_sample(split)[:: 1 if limit is None else max(1, len(load_sample(split)) // limit)]):
-            if r["id"] in done:
+            if r["id"] in done or r["group"] not in groups:
                 continue
             llm.calls = 0
             start = time.time()
@@ -121,6 +126,9 @@ def _free_gpu_cache() -> None:
 
 
 def score(split: str, name: str) -> None:
+    from worker.config import WorkerSettings
+    from worker.core.meaning import MeaningGuard
+    from worker.core.similarity import SimilarityGuard
     from worker.detectors.ensemble import DetectorEnsemble
 
     rows = [json.loads(line) for line in (RUNS / f"{split}-{name}.jsonl").read_text().splitlines()]
@@ -132,14 +140,19 @@ def score(split: str, name: str) -> None:
                 extra[r["id"]][det_name] = (det.score(r["text"]).ai_pct, det.score(r["result"]["text"]).ai_pct)
         del det
         _free_gpu_cache()
+    similarity = SimilarityGuard()
+    guard = MeaningGuard(similarity, WorkerSettings(_env_file=None).meaning_model)
     out = []
     for r in rows:
+        meaning = guard.check(r["text"], r["result"]["text"], r["result"]["lang"])
+        assert meaning, "the meaning model is not installed"
         res, (before, after) = r["result"], (r["result"]["before"], r["result"]["after"])
         d, ro = (extra[r["id"]].get(k, ("", "")) for k in OTHER_DETECTORS)
         out.append([
             split, name, r["group"], r["id"], int(before["passed"]), int(after["passed"]),
             before["detectors"]["slop_heuristics"]["ai_pct"], after["detectors"]["slop_heuristics"]["ai_pct"],
-            _vanguard(before), _vanguard(after), *d, *ro, res["semantic_similarity"], res["lexical_overlap"],
+            _vanguard(before), _vanguard(after), *d, *ro, res["semantic_similarity"], meaning.kept, meaning.supported,
+            res["lexical_overlap"],
             int(res["text"] == r["text"]), len(res["missing_terms"]),
             len(_numbers(res["text"]) - _numbers(r["text"])), res["iterations_used"], r["seconds"],
         ])  # fmt: skip
@@ -179,8 +192,8 @@ def report(split: str) -> None:
             runs[r["group"], r["name"]].append(r)
     for group in GROUPS:
         print(f"\n### {split}: {group}\n")
-        print("| Run | Verdict passes | Clean pass | Flagged by `desklib_deberta` | Flagged by `roberta_detector` | Unchanged | Lost a term or number | New number | Median similarity | Iterations | Seconds |")
-        print("| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |")
+        print("| Run | Verdict passes | Clean pass | Flagged by `desklib_deberta` | Flagged by `roberta_detector` | Unchanged | Lost a term or number | New number | Fails the meaning check | Median similarity | Iterations | Seconds |")
+        print("| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |")
         for (g, name), rows in runs.items():
             if g != group:
                 continue
@@ -191,13 +204,14 @@ def report(split: str) -> None:
 
             if name == "baseline":
                 passed = sum(int(r["passed_before"]) for r in rows)
-                print(f"| (source text) | {wilson(passed, n)} | - | {flagged('desklib_before')} | {flagged('roberta_before')} | - | - | - | - | - | - |")
+                print(f"| (source text) | {wilson(passed, n)} | - | {flagged('desklib_before')} | {flagged('roberta_before')} | - | - | - | - | - | - | - |")
             sims = sorted(float(r["similarity"]) for r in rows)
             print(
                 f"| {name} | {wilson(sum(int(r['passed_after']) for r in rows), n)} "
                 f"| {wilson(sum(map(clean_pass, rows)), n)} | {flagged('desklib_after')} "
                 f"| {flagged('roberta_after')} | {sum(int(r['unchanged']) for r in rows)} "
                 f"| {sum(int(r['lost']) > 0 for r in rows)} | {sum(int(r['new_numbers']) > 0 for r in rows)} "
+                f"| {sum(min(float(r['kept']), float(r['supported'])) < 0.8 for r in rows)} "
                 f"| {sims[n // 2]:.2f} | {sum(int(r['iterations']) for r in rows) / n:.1f} "
                 f"| {sum(float(r['seconds']) for r in rows) / n:.0f} |"
             )
@@ -209,10 +223,11 @@ def main() -> None:
     parser.add_argument("--split", choices=["tune", "heldout"], required=True)
     parser.add_argument("--name", default="baseline")
     parser.add_argument("--limit", type=int)
+    parser.add_argument("--groups", default=",".join(GROUPS), help="Comma-separated, for `run`")
     parser.add_argument("--options", type=json.loads, default={}, help="JSON fields for HumanizeRequest")
     args = parser.parse_args()
     if args.command == "run":
-        asyncio.run(run(args.split, args.name, args.limit, args.options))
+        asyncio.run(run(args.split, args.name, args.limit, args.options, args.groups.split(",")))
     elif args.command == "score":
         score(args.split, args.name)
     else:

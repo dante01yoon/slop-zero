@@ -112,7 +112,7 @@ async def test_translated_rewrite_is_rejected() -> None:
     )
     assert resp.lang == "ko"
     assert resp.text == HUMAN["ko"]
-    assert "Write in Korean only" in llm.calls[0][0]
+    assert "한글로만 씁니다" in llm.calls[0][0]
     assert "not in Korean" in llm.calls[1][1]
 
 

@@ -23,7 +23,7 @@ def build_rewriters(cfg: WorkerSettings) -> dict[str, BaseRewriter]:
 
     Backends:
     - `llm`: standard Ollama / vLLM chat model
-    - `high_entropy_llm`: high-temperature + frequency/presence penalty sampling
+    - `high_entropy_llm`: high-temperature sampling with a min_p floor (English only; others fall back to `llm`)
     - `dipper`: DIPPER discourse paraphraser (lexical + clause-order diversity)
     - `lora`: user-trained Humanizer QLoRA/DPO model served via Ollama / vLLM
     """

@@ -35,3 +35,10 @@ Counts come with 95% Wilson intervals.
 - One change at a time on the tuning part, compared with the best version so far.
 - Keep a change if clean passes rise, or if they stay level and a cost or a flag rate falls. Drop it if reading shows more changed claims.
 - Thresholds, the sample, and these metrics do not change after this commit.
+
+## Added after the baseline
+
+These additions did not change the sample, the thresholds, or the main metric.
+
+- The report has a column for the meaning check in `worker/core/meaning.py`. Every run was scored with the same model, including the baseline. The final code uses this check to reject rewrites, so its own zero there proves nothing. Only the reading does.
+- Korean text that already passes is now returned unchanged, so the default runs say little about Korean rewriting. The `ko-forced` runs set `max_lexical_overlap` to 0.98 to make both versions rewrite.

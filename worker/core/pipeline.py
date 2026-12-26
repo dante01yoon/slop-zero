@@ -1,14 +1,16 @@
 from __future__ import annotations
 
+import re
 from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
 
 from worker.core.deslop import build_deslop_plan
 from worker.core.highlights import UIHighlights, build_ui_highlights
-from worker.core.language import LOCALES, Lang, LangOption, detect_language
+from worker.core.language import LOCALES, Lang, LangOption, detect_language, foreign_characters
 from worker.core.llm import LLMClient
 from worker.core.locking import lock_segments
+from worker.core.meaning import MeaningGuard, MeaningReport
 from worker.core.similarity import SimilarityGuard
 from worker.detectors.ensemble import DetectorEnsemble, EnsembleReport
 from worker.rewriters.base import BaseRewriter
@@ -38,7 +40,7 @@ MODE_GUIDES: dict[ModeType, str] = {
 
 INTENSITY_PARAMS: dict[IntensityType, tuple[float, str]] = {
     "light": (0.65, "Keep paragraph structure close to the original while removing robotic phrasing."),
-    "balanced": (0.85, "Restructure sentences freely and vary rhythm while preserving every fact."),
+    "balanced": (0.85, "Rework each sentence as much as it needs while keeping every fact."),
     "aggressive": (
         1.0,
         (
@@ -48,18 +50,26 @@ INTENSITY_PARAMS: dict[IntensityType, tuple[float, str]] = {
     ),
 }
 
-SYSTEM_PROMPT = """You are an expert English editor who eliminates AI-generated slop and robotic cadence.
+SYSTEM_PROMPT = """You edit English text so it reads like one person wrote it in one sitting.
 
 Rules:
-1. Preserve every fact, number, citation, and placeholder token like __LOCK_0__ verbatim.
-2. NEVER use AI cliché words or phrases: delve, tapestry, testament, underscore, pivotal, realm,
-   multifaceted, seamless, meticulous, paramount, bolster, foster, navigate the complexities,
-   in today's fast-paced world, it's worth noting, not only ... but also, in conclusion,
-   unlock the potential, serves as a reminder.
-3. Avoid excessive em-dashes (—) and repetitive 3-item lists.
-4. Vary sentence length deliberately (burstiness): follow a longer analytical sentence with a crisp,
-   short one.
-5. Output ONLY the rewritten English text. No preamble, no quotes, no explanation."""
+1. Go through the text sentence by sentence. Every claim, reason, example, name, number, and quote must still be there, in the same order. Add nothing.
+2. Use everyday words and plain verbs that fit the style goal. Drop dramatic, promotional, and abstract wording.
+3. Let sentences run as long as the thought needs. Join related thoughts with and, but, so, or because. Do not write strings of short dramatic fragments.
+4. Keep placeholder tokens like __LOCK_0__ exactly.
+5. Output only the edited text."""
+
+# Written in Korean: with English instructions, small models changed names and mixed in Chinese characters
+KOREAN_SYSTEM_PROMPT = """당신은 한국어 글을 다듬는 편집자입니다.
+
+규칙:
+1. 원문을 한 문장씩 차례로 다듬습니다. 모든 주장, 이유, 예시, 이름, 숫자, 인용을 같은 순서로 남기고, 없는 내용은 더하지 않습니다.
+2. 사람 이름, 지명, 기관명, 작품명, 전문 용어는 글자 그대로 씁니다.
+3. 원문의 종결 어미(합니다체, 해요체, 한다체)를 끝까지 똑같이 유지합니다.
+4. 상투적인 표현과 번역투만 쉬운 말로 바꿉니다. 이미 자연스러운 문장은 그대로 둡니다.
+5. 한글로만 씁니다. 원문에 없는 한자나 외국어를 넣지 않습니다.
+6. __LOCK_0__ 같은 표시는 그대로 둡니다.
+7. 다듬은 글만 출력합니다."""
 
 
 OUTLINE_SYSTEM_PROMPT = """You extract only the raw factual points, numbers, examples, and placeholder tokens (__LOCK_0__) from an English passage.
@@ -80,6 +90,8 @@ def _localize(prompt: str, lang: Lang) -> str:
 def _system_prompt(lang: Lang) -> str:
     if lang == "en":
         return SYSTEM_PROMPT
+    if lang == "ko":
+        return KOREAN_SYSTEM_PROMPT
     locale = LOCALES[lang]
     cliches = ", ".join(rule.label for rule in locale.rules)
     return f"""You are an expert {locale.name} editor who eliminates AI-generated slop and robotic cadence.
@@ -124,10 +136,11 @@ class HumanizeRequest(BaseModel):
         description="Upper bound on semantic similarity (e.g. 0.80 pushes stronger structural divergence)",
     )
     max_lexical_overlap: float = Field(
-        default=0.20,
+        default=1.0,
         ge=0.0,
         le=1.0,
-        description="Upper bound on 3-gram surface wording overlap with the original text",
+        description="Upper bound on 3-gram wording overlap with the original text. A low bound such as 0.20 "
+        "forces new wording, which costs facts",
     )
 
     @model_validator(mode="after")
@@ -153,6 +166,10 @@ class HumanizeResponse(BaseModel):
     lexical_overlap: float
     within_similarity_band: bool
     missing_terms: list[str]
+    meaning: MeaningReport | None = Field(
+        default=None,
+        description="Claims checked with an entailment model. None when it is not installed or nothing changed",
+    )
     before: EnsembleReport
     after: EnsembleReport
     highlights: UIHighlights
@@ -177,6 +194,19 @@ class RewriteSegmentResponse(BaseModel):
     highlights: UIHighlights
 
 
+def _rank(report: EnsembleReport) -> tuple[bool, float, float]:
+    """Rank rewrites: the default verdict, then the total distance above the threshold, then the scores."""
+    results = report.detectors.values()
+    return not report.passed, sum(r.distance(report.target_max_pct) for r in results), sum(r.ai_pct for r in results)
+
+
+def _join_korean_numbers(source: str, rewritten: str) -> str:
+    """Undo "1946 년": some models put a space between a number and its Korean counter."""
+    if re.search(r"\d [가-힣]", source):
+        return rewritten
+    return re.sub(r"(?<=\d) (?=[가-힣])", "", rewritten)
+
+
 class HumanizerPipeline:
     def __init__(
         self,
@@ -184,11 +214,13 @@ class HumanizerPipeline:
         ensemble: DetectorEnsemble,
         similarity: SimilarityGuard,
         rewriters: dict[str, BaseRewriter] | None = None,
+        meaning: MeaningGuard | None = None,
     ) -> None:
         self.llm = llm
         self.ensemble = ensemble
         self.similarity = similarity
         self.rewriters = rewriters or {}
+        self.meaning = meaning
 
     async def _generate_candidate(
         self,
@@ -198,7 +230,11 @@ class HumanizerPipeline:
         system_prompt: str,
         user_prompt: str,
         temperature: float,
+        lang: Lang,
     ) -> str:
+        if backend_name == "high_entropy_llm" and lang != "en":
+            # Hot sampling only helps against the English classifiers; elsewhere it breaks names and scripts
+            backend_name, temperature = "llm", min(temperature, 0.7)
         backend = self.rewriters.get(backend_name)
         if backend is not None:
             return await backend.rewrite(
@@ -250,6 +286,7 @@ class HumanizerPipeline:
         best_overlap = 1.0
         best_in_band = False
         best_missing: list[str] = []
+        best_meaning: MeaningReport | None = None
 
         # Optional 2-stage structural deconstruct -> rebuild (enabled explicitly or on aggressive mode)
         use_two_stage = req.restructure or req.intensity == "aggressive"
@@ -304,7 +341,9 @@ class HumanizerPipeline:
                     system_prompt=_system_prompt(lang),
                     user_prompt=user_prompt,
                     temperature=cand_temp,
+                    lang=lang,
                 )
+                raw_candidate = _join_korean_numbers(req.text, raw_candidate) if lang == "ko" else raw_candidate
                 restored_c = locked.restore(raw_candidate)
                 sim_c = self.similarity.similarity(req.text, restored_c, lang)
                 overlap_c, repeated_c = self.similarity.lexical_overlap(req.text, restored_c, lang=lang)
@@ -315,9 +354,9 @@ class HumanizerPipeline:
                     target_max_pct=req.target_max_pct,
                     lang=lang,
                 )
-                if step_best is None or (bool(missing_c), report_c.avg_ai_pct) < (
+                if step_best is None or (bool(missing_c), _rank(report_c)) < (
                     bool(step_best[5]),
-                    step_best[6].avg_ai_pct,
+                    _rank(step_best[6]),
                 ):
                     step_best = (raw_candidate, restored_c, sim_c, overlap_c, repeated_c, missing_c, report_c)
 
@@ -326,17 +365,25 @@ class HumanizerPipeline:
 
             # A translated rewrite still scores high on the multilingual similarity model
             translated = lang != "en" and detect_language(restored) != lang
-            meaning_ok = sim >= req.min_similarity and not missing and not translated
+            foreign = foreign_characters(req.text, restored, lang)
+            meaning = self.meaning.check(req.text, restored, lang) if self.meaning else None
+            meaning_ok = (
+                sim >= req.min_similarity
+                and not missing
+                and not translated
+                and not foreign
+                and (meaning is None or meaning.passed)
+            )
             divergence_ok = sim <= req.max_similarity and overlap <= req.max_lexical_overlap
             in_band = meaning_ok and divergence_ok
 
             # Prefer candidates inside the similarity/overlap band, then lower AI %
             is_better = (
                 (in_band and not best_in_band)
-                or (in_band == best_in_band and cand_report.avg_ai_pct < best_report.avg_ai_pct)
+                or (in_band == best_in_band and _rank(cand_report) < _rank(best_report))
                 or (best_text == req.text and meaning_ok)
             )
-            improves_original = cand_report.passed or cand_report.avg_ai_pct < before_report.avg_ai_pct
+            improves_original = cand_report.passed or _rank(cand_report) < _rank(before_report)
             if meaning_ok and improves_original and is_better:
                 best_text = restored
                 best_report = cand_report
@@ -344,6 +391,7 @@ class HumanizerPipeline:
                 best_overlap = overlap
                 best_in_band = in_band
                 best_missing = missing
+                best_meaning = meaning
 
             if in_band and cand_report.passed:
                 break
@@ -372,6 +420,13 @@ class HumanizerPipeline:
                     )
                 # Keep the original placeholder numbering; re-locking would renumber reordered URLs
                 current_text = locked.text if missing else raw
+            if foreign:
+                next_feedback.append(f"Do not use these characters: {' '.join(foreign[:10])}")
+                current_text = locked.text
+            if meaning and not meaning.passed:
+                next_feedback += [f"This point was lost or changed, keep it: {s}" for s in meaning.dropped_or_changed[:4]]
+                next_feedback += [f"The source does not say this, leave it out: {s}" for s in meaning.unsupported[:4]]
+                current_text = locked.text
             if missing:
                 placeholders = {original: token for token, original in locked.tokens.items()}
                 required = ", ".join(placeholders.get(term, term) for term in missing)
@@ -388,6 +443,7 @@ class HumanizerPipeline:
             lexical_overlap=best_overlap,
             within_similarity_band=best_in_band,
             missing_terms=best_missing,
+            meaning=best_meaning,
             before=before_report,
             after=best_report,
             highlights=build_ui_highlights(req.text, best_text, lang),

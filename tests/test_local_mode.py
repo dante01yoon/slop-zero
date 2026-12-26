@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import sys
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
@@ -66,6 +67,8 @@ def _client(**settings: str) -> WorkerProxyClient:
 
 @pytest.fixture(autouse=True)
 def _no_cloud_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    # As on a machine without the `worker` extra, even when these tests run where it is installed
+    monkeypatch.setitem(sys.modules, "sentence_transformers", None)
     for name in ("COMPUTE_PROVIDER", "GCP_PROJECT_ID", "AWS_INSTANCE_ID", "WORKER_BASE_URL"):
         monkeypatch.delenv(name, raising=False)
 

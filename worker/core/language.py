@@ -93,6 +93,17 @@ def detect_language(text: str) -> Lang:
     return "es" if spanish >= 2 and spanish > sum(w in _EN_WORDS for w in words) else "en"
 
 
+_SCRIPTS: dict[str, str] = {"zh": HAN, "ko": r"\uac00-\ud7a3"}
+_CJK_RE = re.compile(rf"[{HAN}\uac00-\ud7a3\u3040-\u30ff]")
+
+
+def foreign_characters(source: str, rewritten: str, lang: Lang) -> list[str]:
+    """CJK characters outside the text's own script that the source does not have."""
+    own = re.compile(f"[{_SCRIPTS[lang]}]") if lang in _SCRIPTS else None
+    new = dict.fromkeys(c for c in _CJK_RE.findall(rewritten) if c not in source)
+    return [c for c in new if not (own and own.match(c))]
+
+
 def words_of(text: str, lang: Lang) -> list[str]:
     return (_ASCII_WORD_RE if lang == "en" else TOKEN_RE).findall(text)
 
