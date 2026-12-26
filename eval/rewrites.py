@@ -19,7 +19,6 @@ import hashlib
 import json
 import math
 import re
-import subprocess
 import time
 from collections import defaultdict
 from pathlib import Path
@@ -90,8 +89,6 @@ async def run(
         ) -> str:  # fmt: skip
             self.calls += 1
             _free_gpu_cache()  # the detectors and the LLM share this memory
-            if url.endswith(".run.app"):
-                self.api_key = _identity_token()
             seeded = {**(extra or {}), "seed": self.calls}
             return await super().complete(system_prompt, user_prompt, temperature, top_p, seeded)
 
@@ -106,8 +103,7 @@ async def run(
             llm=llm, ensemble=ensemble, similarity=similarity, rewriters=rewriters, meaning=meaning
         )
 
-    # A remote model does not share this machine's memory, so it can stay loaded
-    keep_alive = "0" if url == LOCAL_URL else "10m"
+    keep_alive = "10m" if parallel > 1 else "0"  # Reloading between parallel requests would dominate the time
     path = RUNS / f"{split}-{name}.jsonl"
     path.parent.mkdir(parents=True, exist_ok=True)
     done = {json.loads(line)["id"] for line in path.read_text().splitlines()} if path.exists() else set()
@@ -133,23 +129,12 @@ async def run(
         await asyncio.gather(*(one(n, r) for n, r in enumerate(sample) if r["id"] not in done and r["group"] in groups))
 
 
-_token = ("", 0.0)
-
-
-def _identity_token() -> str:
-    """Google identity token for a private Cloud Run service. It lasts an hour."""
-    global _token
-    if time.time() - _token[1] > 1800:
-        out = subprocess.run(["gcloud", "auth", "print-identity-token"], capture_output=True, text=True, check=True)
-        _token = (out.stdout.strip(), time.time())
-    return _token[0]
-
-
 def _free_gpu_cache() -> None:
     import torch
 
     if torch.backends.mps.is_available():
         torch.mps.empty_cache()
+    torch.cuda.empty_cache()
 
 
 def score(split: str, name: str) -> None:
@@ -253,7 +238,7 @@ def main() -> None:
     parser.add_argument("--groups", default=",".join(GROUPS), help="Comma-separated, for `run`")
     parser.add_argument("--options", type=json.loads, default={}, help="JSON fields for HumanizeRequest")
     parser.add_argument("--model", default=MODEL)
-    parser.add_argument("--url", default=LOCAL_URL, help="Ollama server, for `run`. A *.run.app URL gets an identity token")
+    parser.add_argument("--url", default=LOCAL_URL, help="Ollama server, for `run`")
     parser.add_argument("--parallel", type=int, default=1, help="Texts in progress at once. Needs OLLAMA_NUM_PARALLEL")
     args = parser.parse_args()
     if args.command == "run":

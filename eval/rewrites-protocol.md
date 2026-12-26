@@ -51,6 +51,7 @@ Fixed on 2026-12-26, before any larger model ran.
 - **Models:** `gemma3:12b` (the worker's default), `gemma4:12b`, and `gemma4:26b`. Each uses Ollama's default quantization. The third is dropped first if the budget runs short.
 - **Code:** `main` at `aa3cdda`, with the same requests, sample, thresholds, and metrics as above.
 - **Where:** the LLM runs in Ollama on one Cloud Run L4. The detectors and the meaning check run on the Mac as before. Several texts are in progress at once, so times are not comparable with the 4B runs.
+- **Change before any score was seen:** local memory ran short after 53 of 55 `gemma3:12b` rewrites. Everything now runs in one Cloud Run GPU job, detectors included. Before its scores count, the job rescores the final 4B rewrites (tuning and held-out) that already have Mac scores. If any verdict differs, the 4B results are compared on cloud scores.
 - **Best model:** the most clean passes over the 55 tuning texts. A tie goes to fewer texts returned unchanged, then to the smaller model.
 - **Held-out part:** the best model runs once. Two 4B versions have already run on this part, so it is no longer untouched. No choice was based on it between those runs and this one.
 - **`target_detectors`:** the best model on the English tuning texts, code from pull request #9, both extra detectors targeted, compared with the same model without the option.
