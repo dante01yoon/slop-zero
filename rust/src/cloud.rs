@@ -282,7 +282,7 @@ pub fn mcp_tools_schema() -> Value {
                     "intensity": { "type": "string", "default": "balanced" },
                     "restructure": { "type": "boolean", "default": false },
                     "max_similarity": { "type": "number", "default": 1.0 },
-                    "max_lexical_overlap": { "type": "number", "default": 0.20 }
+                    "max_lexical_overlap": { "type": "number", "default": 1.0 }
                 },
                 "required": ["text"]
             }
