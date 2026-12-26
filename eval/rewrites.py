@@ -96,6 +96,11 @@ async def run(
     similarity = SimilarityGuard()
     meaning = MeaningGuard(similarity, WorkerSettings(_env_file=None).meaning_model)
 
+    meaning.load()  # before the LLM takes the GPU memory
+    for det in ensemble.detectors:
+        det.load()
+    similarity.load()
+
     def build() -> tuple[SeededClient, HumanizerPipeline]:
         llm = SeededClient(f"{url}/v1", model, timeout_seconds=600, context_tokens=4096, keep_alive=keep_alive)
         rewriters = {"high_entropy_llm": OpenAILLMRewriter(llm, high_entropy=True), "llm": OpenAILLMRewriter(llm)}
@@ -116,6 +121,8 @@ async def run(
             llm, pipeline = build()
             start = time.time()
             res = await pipeline.humanize(HumanizeRequest(text=r["text"], **options))
+        # Without its model the pipeline only logs a warning and accepts unchecked rewrites
+        assert res.meaning or res.text == r["text"], "the meaning check did not run"
         row = {
             "id": r["id"], "group": r["group"], "text": r["text"], "seconds": round(time.time() - start, 1),
             "llm_calls": llm.calls, "model": model, "result": res.model_dump(exclude={"highlights"}),
