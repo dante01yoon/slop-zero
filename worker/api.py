@@ -98,6 +98,11 @@ def create_app(
     async def text_too_long(_request: Request, exc: TextTooLongError) -> JSONResponse:
         return JSONResponse(status_code=413, content={"detail": str(exc)})
 
+    @app.exception_handler(ImportError)
+    async def models_missing(_request: Request, exc: ImportError) -> JSONResponse:
+        detail = f"This detector needs the `worker` extra (PyTorch and Transformers): {exc}"
+        return JSONResponse(status_code=501, content={"detail": detail})
+
     def verify_auth(authorization: str | None = Header(default=None)) -> None:
         if not cfg.slop_zero_api_key:
             return

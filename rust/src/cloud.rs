@@ -282,7 +282,12 @@ pub fn mcp_tools_schema() -> Value {
                     "intensity": { "type": "string", "default": "balanced" },
                     "restructure": { "type": "boolean", "default": false },
                     "max_similarity": { "type": "number", "default": 1.0 },
-                    "max_lexical_overlap": { "type": "number", "default": 1.0 }
+                    "max_lexical_overlap": { "type": "number", "default": 1.0 },
+                    "target_detectors": {
+                        "type": "array",
+                        "items": { "type": "string", "enum": ["vanguard", "desklib_deberta", "roberta_detector"] },
+                        "description": "English only. Extra detectors the rewrite tries to satisfy. Reported in `targets`; never changes `passed`"
+                    }
                 },
                 "required": ["text"]
             }

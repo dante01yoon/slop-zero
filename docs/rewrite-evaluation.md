@@ -63,6 +63,23 @@ Tuning part: 27 English AI texts, 16 polished essays, 12 Korean texts. "Fails th
 
 When both versions had to rewrite the 12 Korean tuning texts, both passed 12. The meaning check failed 5 old rewrites and no new ones. One old rewrite said that Benjamin Harrison beat Cleveland in 1892. He lost. The new code took 17 seconds instead of 8.
 
+## Targeting more detectors
+
+`target_detectors` lets a request try to satisfy `desklib_deberta`, `roberta_detector`, or `vanguard` as well (English only). Their scores come back in `targets`. They never change `passed`, because they flag human text far more often than the default set.
+
+**With this 4B model the option barely moves those detectors.** Tuning part, both extra detectors targeted:
+
+| Version | Passes the default detectors (en AI / polished) | Flagged by `desklib_deberta` | Flagged by `roberta_detector` | Seconds per text |
+| :--- | :---: | :---: | :---: | :---: |
+| Option off | 4 of 27 / 8 of 16 | 24 / 16 | 24 / 15 | 13 / 6 |
+| First design: target feedback in the prompt | 4 / 3 | 23 / 16 | 25 / 16 | 31 / 27 |
+| Default verdict ranked first | - / 4 | - / 16 | - / 16 | - / 19 |
+| No target feedback in the prompt (shipped) | 4 / 8 | 25 / 15 | 24 / 15 | 24 / 18 |
+
+The first design cost five passes on the default detectors, so target feedback stays out of the prompt. The option now only decides when to stop and which candidate to keep. It was not run on the held-out part, because the tuning part showed no benefit.
+
+These runs loaded one model at a time (`--unload`) to stay under 10 GB, so their times include reloading. With everything in memory, the process passed that limit.
+
 ## The meaning check
 
 `worker/core/meaning.py` asks an entailment model, [bge-m3-zeroshot-v2.0](https://huggingface.co/MoritzLaurer/bge-m3-zeroshot-v2.0) (MIT), whether the rewrite supports each source sentence and the source supports each rewritten sentence. At least 80% must hold in both directions. It got 14 of 15 planted changes right and accepted all 55 tuning texts compared with themselves.

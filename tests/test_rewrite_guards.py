@@ -1,7 +1,11 @@
 from __future__ import annotations
 
-import pytest
+import sys
 
+import pytest
+from pydantic import ValidationError
+
+from proxy.client import ProxySettings, WorkerProxyClient
 from worker.core.language import foreign_characters
 from worker.core.meaning import MeaningReport
 from worker.core.pipeline import HumanizeRequest, HumanizerPipeline
@@ -56,6 +60,39 @@ def _pipeline(llm: FakeLLM, *detectors: BaseDetector, meaning: ScriptedMeaning |
     return HumanizerPipeline(llm=llm, ensemble=ensemble, similarity=similarity, meaning=meaning)  # type: ignore[arg-type]
 
 
+async def test_target_detector_steers_the_rewrite_but_not_the_verdict() -> None:
+    llm = FakeLLM(FIRST, SECOND)
+    pipeline = _pipeline(llm)
+    pipeline._extra_detectors["roberta_detector"] = Scripted(
+        "roberta_detector", {SOURCE: 9.0, FIRST: 5.0, SECOND: 4.0}
+    )
+
+    res = await pipeline.humanize(
+        HumanizeRequest(text=SOURCE, target_detectors=["roberta_detector"], max_iterations=2, min_similarity=0.0)
+    )
+
+    assert len(llm.prompts) == 2, "a flagged target must trigger another attempt"
+    assert "roberta_detector flagged it" not in llm.prompts[1]
+    assert res.text == SECOND
+    assert res.targets["roberta_detector"].passed is False
+    assert "roberta_detector" not in res.after.detectors
+    assert res.passed is True, "the verdict only uses the default set"
+
+
+async def test_target_detector_cannot_cost_the_default_verdict() -> None:
+    vanguard = Scripted("vanguard", {SOURCE: 9.0, FIRST: -1.0, SECOND: 1.0})
+    pipeline = _pipeline(FakeLLM(FIRST, SECOND), vanguard)
+    pipeline._extra_detectors["roberta_detector"] = Scripted(
+        "roberta_detector", {SOURCE: 9.0, FIRST: 9.0, SECOND: 1.0}
+    )
+
+    res = await pipeline.humanize(
+        HumanizeRequest(text=SOURCE, target_detectors=["roberta_detector"], max_iterations=2, min_similarity=0.0)
+    )
+
+    assert (res.text, res.passed) == (FIRST, True)
+
+
 async def test_saturated_scores_are_ranked_by_logit() -> None:
     detector = Scripted("vanguard", {SOURCE: 17.0, FIRST: 3.0, SECOND: 12.0})
 
@@ -107,3 +144,22 @@ async def test_korean_rewrite_keeps_its_script_and_number_spacing() -> None:
 )
 def test_foreign_characters(lang: str, source: str, rewritten: str, found: list[str]) -> None:
     assert foreign_characters(source, rewritten, lang) == found  # type: ignore[arg-type]
+
+
+def test_targets_are_known_english_detectors() -> None:
+    with pytest.raises(ValidationError, match="only support English"):
+        HumanizeRequest(text="배포 스크립트가 금요일에 멈췄다.", target_detectors=["roberta_detector"])
+    with pytest.raises(ValidationError, match="target_detectors"):
+        HumanizeRequest(text=SOURCE, target_detectors=["gptzero"])  # type: ignore[list-item]
+
+
+async def test_missing_model_libraries_are_explained(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in ("GCP_PROJECT_ID", "AWS_INSTANCE_ID", "WORKER_BASE_URL", "COMPUTE_PROVIDER"):
+        monkeypatch.delenv(name, raising=False)
+    for module in ("torch", "transformers", "sentence_transformers"):
+        monkeypatch.setitem(sys.modules, module, None)
+
+    with pytest.raises(RuntimeError, match="501.*worker.*extra"):
+        await WorkerProxyClient(ProxySettings(_env_file=None)).post_json(
+            "/v1/humanize", {"text": SOURCE, "target_detectors": ["desklib_deberta"]}
+        )
