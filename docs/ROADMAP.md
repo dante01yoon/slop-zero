@@ -46,7 +46,7 @@ S is about a day, M is several days, L is weeks.
 
 - **Items 1 and 2 ship with this roadmap** as separate pull requests.
 - **Adapters.** `BaseDetector`, `BaseRewriter`, and `ComputeProvider` are already the right seams. Local mode is one more `ComputeProvider`, so the tools and HTTP schema do not change. Entry points (item 9) wait until someone wants to add a detector.
-- **Item 3.** The checklist asks a judge to compare modality, frequency, and precision one by one. In [Semantic Audit](https://arxiv.org/abs/2611.37726) it cut false approvals by 24 to 76 points. A free first step, rejecting rewrites that drop a multi-digit number, is part of item 2. An entailment check that needs no extra LLM call now rejects rewrites that lose or invent sentences. [It still approved changed details in 5 of 10 rewrites that were read](rewrite-evaluation.md), so the checklist remains open.
+- **Item 3.** The checklist asks a judge to compare modality, frequency, and precision one by one. In [Semantic Audit](https://arxiv.org/abs/2611.37726) it cut false approvals by 24 to 76 points. A free first step, rejecting rewrites that drop a multi-digit number, is part of item 2. An entailment check that needs no extra LLM call now rejects rewrites that lose or invent sentences. [It still approved changed details in 9 of 10 rewrites that a fresh reader checked, 2 of them serious](rewrite-evaluation.md), so the checklist remains open.
 - **Item 4.** [Human editors](https://arxiv.org/abs/2604.12770) make self-contained edits, while LLMs scatter changes and shift meaning. Repeated whole-text revision is worse: after 16 rounds, readers chose the revision in [8% of comparisons](https://arxiv.org/abs/2612.40127), and model judges chose it in 69% to 100%. So never let an LLM judge alone pick the best rewrite, and test whether `max_iterations=3` should drop to 1.
 - **Item 5.** Measured on the baseline set, sentence rhythm carries most of the signal (AUROC 0.739). The phrase list (0.589), em dashes (0.531), and repeated openers (0.543) add little. In [87,201 texts from before ChatGPT](https://dropslop.ai/research/ai-tells-always-human.html), people used em dashes about six times as often as five current chatbots did. The dash rule should stay a style hint and stop counting toward a score.
 - **Item 8.** [vale-ai-tells](https://github.com/tbhb/vale-ai-tells) and [prosode-slop](https://github.com/jordan-gibbs/prosode-slop) already cover English. The opening is Korean, Chinese, and Spanish, plus published false-positive rates.
@@ -58,7 +58,7 @@ No default rewriter or similarity model changes without a comparison.
 | Role | Now | Candidate | License, size | Why | Status |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | English detector | `desklib`, `fakespot` RoBERTa, `gpt2-medium` | [Vanguard](https://huggingface.co/ShantanuT01/vanguard-ai-text-detector), 2026-05 | MIT, 396M | Reported AUROC 0.948 on seven unseen sets, against 0.921 for Desklib and 0.932 for Fakespot | Measured best of 5 candidates; item 1 |
-| Rewriter on a GPU VM | `gemma3:12b`, 2025-03, Gemma license, 8.2 GB | [Gemma 4 12B](https://huggingface.co/google/gemma-4-12B-it), 2026-05 | Apache-2.0, 7.7 GB in Ollama | Freer license; 35+ languages reported | **Unmeasured.** 12B models exhausted memory on the 36 GB test machine; needs the L4 worker |
+| Rewriter on a GPU VM | `gemma3:12b`, 2025-03, Gemma license, 8.2 GB | [Gemma 4 12B](https://huggingface.co/google/gemma-4-12B-it), 2026-05 | Apache-2.0, 7.7 GB in Ollama | Freer license; 35+ languages reported | **Measured, no gain.** 22 of 55 tuning texts passed, against 20 for `gemma3:12b` and 23 for the 4B model. Keep the default unless the license matters |
 | Rewriter on a laptop | none | [Qwen3.5-4B](https://huggingface.co/Qwen/Qwen3.5-4B), 2026-02 | Apache-2.0, 3.3 GB in Ollama (`q4_K_M`) | Runs beside other apps; 201 languages reported for the family | Used as the local default. Measured: 9 of 12 short rewrites passed the local check, 0 of 2 in Korean |
 | Similarity | MiniLM-L6 and multilingual MiniLM-L12 | [Qwen3-Embedding-0.6B](https://huggingface.co/Qwen/Qwen3-Embedding-0.6B), 2025-06 | Apache-2.0, 0.6B | One model for all four languages | Test after item 3; a better embedding still misses a changed "not" |
 | Degree of editing | none | [EditLens reproduction on Qwen3-0.6B](https://huggingface.co/reneeice/editlens-qwen3-0.6b-repro), 2026-06 | Apache-2.0, 0.6B, English | [EditLens](https://arxiv.org/abs/2510.03154) reports F1 90.4% on human, AI, and mixed text; the reproduction is separate work | Test for item 7 |
@@ -119,7 +119,7 @@ Stars were read on 2026-12-25.
 
 ## What this plan does not know yet
 
-- Rewrite quality at 12B, on any model. At 4B, see the [rewrite evaluation](rewrite-evaluation.md).
+- Rewrite quality with a hosted frontier model. Models from 4B to 26B [did not differ measurably](rewrite-evaluation.md#larger-models).
 - The GCP path end to end. No worker VM exists in the projects that could be checked.
 - Human preference for any rewrite. All rewrite scores so far come from detectors.
 - How detectors treat text that a person wrote and an AI polished. Even after calibration, Vanguard flagged 78 of 91 essays that non-native writers wrote and GPT-4 polished.
