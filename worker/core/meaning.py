@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+from importlib.util import find_spec
 from typing import Any
 
 from pydantic import BaseModel, Field
@@ -14,6 +15,10 @@ logger = logging.getLogger(__name__)
 EVIDENCE_SENTENCES = 3
 MIN_ENTAILMENT = 0.5
 MIN_SHARE = 0.8
+
+
+class MeaningCheckError(RuntimeError):
+    """The meaning check is installed but could not run, so no rewrite can be approved."""
 
 
 class MeaningReport(BaseModel):
@@ -56,19 +61,28 @@ class MeaningGuard:
             dtype = torch.float32 if self._device == "cpu" else torch.float16
             model = AutoModelForSequenceClassification.from_pretrained(self.model_id, dtype=dtype)
             self._model = model.to(self._device).eval()
-        except Exception as exc:  # noqa: BLE001
-            logger.warning("Meaning check unavailable (%s); only similarity and lost terms are checked", exc)
+        except ImportError as exc:
+            logger.warning("Meaning check not installed (%s); only similarity and lost terms are checked", exc)
             self._unavailable = True
+        except Exception as exc:
+            raise MeaningCheckError(
+                f"Meaning model {self.model_id} failed to load: {exc}. Free some memory and try again, "
+                "or leave MEANING_MODEL empty to accept rewrites without the check."
+            ) from exc
 
     def check(self, original: str, rewritten: str, lang: Lang = "en") -> MeaningReport | None:
-        """Return None when the models are not installed."""
+        """Return None when the models are not installed. Raise MeaningCheckError when they fail to load."""
         source, result = split_sentences(original, lang), split_sentences(rewritten, lang)
         if not source or not result:
             return MeaningReport(kept=0.0, supported=0.0)
         self.load()
         embedder = self.similarity.embedder(lang)
-        if self._unavailable or embedder is None:
+        if self._unavailable:
             return None
+        if embedder is None:
+            if find_spec("sentence_transformers") is None:
+                return None
+            raise MeaningCheckError("The similarity model failed to load, so the meaning check cannot run.")
         a = embedder.encode(source, normalize_embeddings=True)
         b = embedder.encode(result, normalize_embeddings=True)
         kept = self._entailed(source, result, a @ b.T)

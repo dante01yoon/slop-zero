@@ -15,7 +15,7 @@ from worker.config import settings as default_settings
 from worker.core.deslop import DeslopPlan, build_deslop_plan
 from worker.core.language import LangOption, detect_language
 from worker.core.llm import LLMClient, TextTooLongError
-from worker.core.meaning import MeaningGuard
+from worker.core.meaning import MeaningCheckError, MeaningGuard
 from worker.core.pipeline import (
     HumanizeRequest,
     HumanizeResponse,
@@ -79,7 +79,10 @@ def create_app(
                 except Exception as exc:  # noqa: BLE001
                     logger.warning("Preload failed for %s: %s", det.name, exc)
             sim_guard.load()
-            meaning.load()
+            try:
+                meaning.load()
+            except MeaningCheckError as exc:
+                logger.warning("%s Rewrites will fail until it loads.", exc)
         watchdog.start()
         try:
             yield
@@ -97,6 +100,10 @@ def create_app(
     @app.exception_handler(TextTooLongError)
     async def text_too_long(_request: Request, exc: TextTooLongError) -> JSONResponse:
         return JSONResponse(status_code=413, content={"detail": str(exc)})
+
+    @app.exception_handler(MeaningCheckError)
+    async def meaning_check_failed(_request: Request, exc: MeaningCheckError) -> JSONResponse:
+        return JSONResponse(status_code=503, content={"detail": str(exc)})
 
     def verify_auth(authorization: str | None = Header(default=None)) -> None:
         if not cfg.slop_zero_api_key:

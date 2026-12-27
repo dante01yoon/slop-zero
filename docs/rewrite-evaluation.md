@@ -134,7 +134,7 @@ It moved nothing, as with the 4B model.
 ### How far to trust this
 
 - **Mac and cloud scores agree.** The final 4B rewrites (160 texts) were scored again on the L4 with every detector and the meaning model. The largest difference was 0 after rounding (0.01 points for detectors, 0.0001 for similarity), and no verdict changed.
-- **Two runs were discarded and repeated.** The GPU ran out of memory in the first `gemma4:26b` and `target_detectors` runs, and the pipeline then went on without the meaning check. The evaluation now stops when that happens. The worker still only logs a warning. The held-out run came before the repeat, but the repeat did not change which model was best.
+- **Two runs were discarded and repeated.** The GPU ran out of memory in the first `gemma4:26b` and `target_detectors` runs, and the pipeline then went on without the meaning check. The evaluation now stops when that happens, and since then the worker returns an error instead of an unchecked rewrite. The held-out run came before the repeat, but the repeat did not change which model was best.
 - **The prompts and sampling were tuned on the 4B model.** A larger model might do better with its own settings.
 - 53 of the 55 `gemma3:12b` rewrites ran with the detectors on the Mac, the other two in the cloud. Times are not comparable between models.
 - **Cost:** 1 hour 58 minutes of L4 time, about $2.72 at list prices, including failed and repeated runs. That is run time multiplied by list price, not a bill.

@@ -253,7 +253,9 @@ The default English detectors changed in v0.3.0. This table compares the old and
 
 Measured on 2026-12-25. The [detector evaluation](docs/detector-evaluation.md) covers the data, the limits, and how to reproduce the numbers.
 
-**Rewriting is for clearer prose, not for passing detectors.** How often rewrites pass the new detectors has not been measured. In an earlier test, two rewrites of one post both scored 99.8% AI on Solvely, the same as the original ([original](assets/solvely-before.png), [first rewrite](assets/solvely-after.png), [second rewrite](assets/solvely-entropy-test.png)).
+**Rewriting helps AI-polished human essays pass these detectors, not text that AI wrote in full.** With the 4B local model, 19 of 36 polished essays passed after rewriting, up from 6. Fully AI-written English went from 5 to 7 of 39, which is within chance, and larger models up to 26B did no better. Two other detectors, `desklib_deberta` and `roberta_detector`, still flagged nearly all of both groups. A second reader found a changed detail in 9 of 10 rewrites, so compare each result with your draft. See the [rewrite evaluation](docs/rewrite-evaluation.md).
+
+Commercial detectors were not part of that test. In an earlier one, two rewrites of one post both scored 99.8% AI on Solvely, the same as the original ([original](assets/solvely-before.png), [first rewrite](assets/solvely-after.png), [second rewrite](assets/solvely-entropy-test.png)).
 
 In Korean, Chinese, and Spanish, the worker also flagged human writing. These are its false-positive rates on 60 human-written texts per language, measured on 2026-12-21 and separate from the texts used to set thresholds:
 

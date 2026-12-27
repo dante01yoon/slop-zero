@@ -115,6 +115,7 @@ Stars were read on 2026-12-25.
 - **[Redpen](https://huggingface.co/dempfi/redpen-slop-11m).** Fast span detection, but trained for fiction and roleplay, and CC BY-NC 4.0.
 - **Keeping `dipper` as a focus.** The 11B model dates from 2023 and handles English only. It stays available; new work goes to LLM backends.
 - **Training our own LoRA or detector now.** Public models already beat the defaults, and there is no held-out human preference data to train toward.
+- **Promising that fully AI-written text will pass.** Models from 4B to 26B, and a loop that targets the detectors directly, [had no measurable effect on it](rewrite-evaluation.md#larger-models). Helping a person's AI-polished draft pass stays a goal, because there rewriting raised passes from 6 to 19 of 36.
 - **Optimizing against commercial detectors.** The goal is better writing. A tool that promises to pass AI text off as human in school or hiring would harm people and would not hold up.
 
 ## What this plan does not know yet
